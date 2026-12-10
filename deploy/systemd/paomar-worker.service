@@ -1,0 +1,39 @@
+[Unit]
+Description=Paomar Motor's ERP — Worker SUNAT, Outbox & Realtime (Go)
+After=network-online.target postgresql.service paomar-backend.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=paomar
+Group=paomar
+WorkingDirectory=/opt/paomar-erp/worker
+ExecStart=/opt/paomar-erp/worker/paomar-worker
+Restart=on-failure
+RestartSec=3
+
+Environment=APP_ENV=production
+Environment=WORKER_HTTP_ADDR=127.0.0.1:8081
+Environment=SUNAT_ENV=production
+Environment=DATABASE_URL_FILE=%d/db_app_url
+Environment=SUNAT_SOL_USER_FILE=%d/sunat_sol_user
+Environment=SUNAT_SOL_PASS_FILE=%d/sunat_sol_pass
+Environment=CDT_MASTER_KEY_FILE=%d/cdt_master_key
+
+LoadCredential=db_app_url:/etc/paomar/creds/db_app_url
+LoadCredential=sunat_sol_user:/etc/paomar/creds/sunat_sol_user
+LoadCredential=sunat_sol_pass:/etc/paomar/creds/sunat_sol_pass
+LoadCredential=cdt_master_key:/etc/paomar/creds/cdt_master_key
+
+# Hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

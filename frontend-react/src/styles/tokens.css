@@ -1,0 +1,32 @@
+:root {
+  --pm-primary-dark: #0f294a;
+  --pm-primary-action: #1d5fa7;
+  --pm-steel-600: #64748b;
+  --pm-steel-400: #94a3b8;
+
+  /* Light mode (Mostrador) */
+  --pm-bg: #f8fafc;
+  --pm-surface: #ffffff;
+  --pm-border: #cbd5e1;
+  --pm-text: #0f172a;
+
+  /* Strict semantic status tokens */
+  --pm-status-ok: #10b981;
+  --pm-status-warn: #f59e0b;
+  --pm-status-error: #ef4444;
+}
+
+[data-theme="dark"] {
+  /* High-Contrast Dark mode (Taller) */
+  --pm-bg: #0b1320;
+  --pm-surface: #131f33;
+  --pm-border: #334155;
+  --pm-text: #f8fafc;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  background-color: var(--pm-bg);
+  color: var(--pm-text);
+}

@@ -1,0 +1,40 @@
+[Unit]
+Description=Paomar Motor's ERP — Core Backend (Laravel Rust)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=paomar
+Group=paomar
+WorkingDirectory=/opt/paomar-erp/backend
+ExecStart=/opt/paomar-erp/backend/paomar-backend
+Restart=on-failure
+RestartSec=3
+
+# Configuración no sensible
+Environment=APP_ENV=production
+Environment=BACKEND_HOST=127.0.0.1
+Environment=BACKEND_PORT=8080
+Environment=DATABASE_URL_FILE=%d/db_app_url
+Environment=SESSION_SECRET_FILE=%d/session_secret
+Environment=CSRF_SECRET_FILE=%d/csrf_secret
+
+# Inyección segura de secretos vía systemd LoadCredential (cifrados en /etc/paomar/creds)
+LoadCredential=db_app_url:/etc/paomar/creds/db_app_url
+LoadCredential=session_secret:/etc/paomar/creds/session_secret
+LoadCredential=csrf_secret:/etc/paomar/creds/csrf_secret
+
+# Hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+
+[Install]
+WantedBy=multi-user.target

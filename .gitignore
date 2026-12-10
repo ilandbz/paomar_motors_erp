@@ -1,0 +1,25 @@
+# Environment & Secrets (NEVER commit real secrets or certificates)
+.env
+.env.local
+.env.*.local
+*.pfx
+*.p12
+*.pem
+*.key
+deploy/secrets/
+
+# Rust
+backend-rust/target/
+
+# Go
+worker-go/bin/
+
+# Node / React
+frontend-react/node_modules/
+frontend-react/dist/
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
