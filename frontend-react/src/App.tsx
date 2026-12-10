@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Omnibox } from "./components/Omnibox";
+import { PosCheckout } from "./components/PosCheckout";
 import { WorkshopKanban } from "./components/WorkshopKanban";
 
 const DEFAULT_BRANCH_ID = "01940000-0000-7000-8000-000000000001";
@@ -7,6 +8,7 @@ const DEFAULT_WAREHOUSE_ID = "01940000-0000-7000-8000-000000000002";
 
 export function App() {
   const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [tab, setTab] = useState<"pos" | "workshop">("pos");
   const [omniboxOpen, setOmniboxOpen] = useState(false);
 
   useEffect(() => {
@@ -42,6 +44,34 @@ export function App() {
         <div style={{ display: "flex", gap: "0.5rem" }}>
           <button
             type="button"
+            onClick={() => setTab("pos")}
+            style={{
+              background: tab === "pos" ? "var(--pm-primary-action)" : "var(--pm-surface)",
+              color: tab === "pos" ? "#ffffff" : "var(--pm-text)",
+              border: "1px solid var(--pm-border)",
+              borderRadius: "6px",
+              padding: "0.5rem 0.9rem",
+              cursor: "pointer",
+            }}
+          >
+            Mostrador POS
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("workshop")}
+            style={{
+              background: tab === "workshop" ? "var(--pm-primary-action)" : "var(--pm-surface)",
+              color: tab === "workshop" ? "#ffffff" : "var(--pm-text)",
+              border: "1px solid var(--pm-border)",
+              borderRadius: "6px",
+              padding: "0.5rem 0.9rem",
+              cursor: "pointer",
+            }}
+          >
+            Taller Kanban
+          </button>
+          <button
+            type="button"
             onClick={() => setOmniboxOpen(true)}
             style={{
               background: "var(--pm-primary-action)",
@@ -52,7 +82,7 @@ export function App() {
               cursor: "pointer",
             }}
           >
-            Buscar Repuesto (Ctrl + K)
+            Buscar (Ctrl + K)
           </button>
           <button
             type="button"
@@ -66,12 +96,16 @@ export function App() {
               cursor: "pointer",
             }}
           >
-            Modo {theme === "light" ? "Taller (Oscuro)" : "Mostrador (Claro)"}
+            {theme === "light" ? "Modo Taller" : "Modo Mostrador"}
           </button>
         </div>
       </header>
 
-      <WorkshopKanban branchId={DEFAULT_BRANCH_ID} />
+      {tab === "pos" ? (
+        <PosCheckout branchId={DEFAULT_BRANCH_ID} warehouseId={DEFAULT_WAREHOUSE_ID} />
+      ) : (
+        <WorkshopKanban branchId={DEFAULT_BRANCH_ID} />
+      )}
 
       <Omnibox
         branchId={DEFAULT_BRANCH_ID}
