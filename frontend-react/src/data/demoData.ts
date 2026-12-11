@@ -7,6 +7,22 @@ export type KanbanColumnId =
   | "IN_REPAIR"
   | "READY_FOR_DELIVERY";
 
+export interface WorkOrderItem {
+  id: string;
+  catalogItemId?: string;
+  sku?: string;
+  description: string;
+  itemType: "PART" | "LUBRICANT_BULK" | "SERVICE";
+  dispatchMode: "SERVICE" | "RESERVE_ON_APPROVE" | "IMMEDIATE_VOUCHER";
+  qty: number;
+  unitPrice: number;
+  taxAffectation: "10" | "20" | "30";
+  customerSupplied?: boolean;
+  stockReserved?: boolean;
+  voucherIssued?: boolean;
+  voucherNumber?: string;
+}
+
 export interface WorkOrderCard {
   id: string;
   orderNumber: string;
@@ -14,6 +30,7 @@ export interface WorkOrderCard {
   vin: string;
   vehicle: string;
   customerName: string;
+  customerDoc?: string;
   mileageKm: number;
   technician: string;
   status: KanbanColumnId;
@@ -22,6 +39,8 @@ export interface WorkOrderCard {
   vouchersCount: number;
   estimatedTotal: number;
   createdAt: string;
+  billedInvoiceNumber?: string;
+  items?: WorkOrderItem[];
 }
 
 export interface KardexEntry {
@@ -50,8 +69,10 @@ export type PaymentMethod = "CASH" | "YAPE_PLIN" | "CARD" | "TRANSFER";
 export interface SunatDocument {
   id: string;
   issuedAt: string;
-  documentType: "01" | "03" | "NV";
+  documentType: "01" | "03" | "07" | "NV";
   seriesNumber: string;
+  relatedSeriesNumber?: string;
+  creditNoteReason?: string;
   customerDoc: string;
   customerName: string;
   paymentMethod?: PaymentMethod;
@@ -64,7 +85,7 @@ export interface SunatDocument {
   igv: number;
   total: number;
   taxSummary: "Gravado (10)" | "Exonerado Amazonía (20)" | "Mixto (10 + 20)";
-  sunatStatus: "ACCEPTED" | "QUEUED_OUTBOX" | "REJECTED";
+  sunatStatus: "ACCEPTED" | "QUEUED_OUTBOX" | "REJECTED" | "VOIDED";
   lines: Array<{
     name: string;
     qty: number;
@@ -116,6 +137,11 @@ export const INITIAL_CATALOG: OmniboxItem[] = [
     name: "Filtro de Aceite Toyota Hilux 2KD / 1KD Original",
     item_type: "PART",
     workshop_dispatch_mode: "RESERVE_ON_APPROVE",
+    unit_of_measure: "NIU",
+    brand: "Toyota Genuine",
+    size_spec: "102mm x 74mm",
+    color: "Negro",
+    specs: { Rosca: "3/4\"-16", Tipo: "Sellado" },
     vehicle_fitment: "Toyota Hilux 2KD / 1KD / Hiace",
     shelf_location: "A-01-03",
     sale_price: "45.00",
@@ -131,6 +157,11 @@ export const INITIAL_CATALOG: OmniboxItem[] = [
     name: "Aceite Diésel 15W40 CI-4 a Granel (Galón)",
     item_type: "LUBRICANT_BULK",
     workshop_dispatch_mode: "IMMEDIATE_VOUCHER",
+    unit_of_measure: "GLL",
+    brand: "Mobil Delvac",
+    size_spec: "1 Galón (3.785 L)",
+    color: "Ámbar",
+    specs: { Viscosidad: "15W40", Norma: "API CI-4" },
     vehicle_fitment: "Motores Diésel Pesado / Pick-up",
     shelf_location: "CIL-02",
     sale_price: "78.00",
@@ -146,6 +177,10 @@ export const INITIAL_CATALOG: OmniboxItem[] = [
     name: "Kit Cadena de Distribución Nissan Navara YD25",
     item_type: "PART",
     workshop_dispatch_mode: "RESERVE_ON_APPROVE",
+    unit_of_measure: "KIT",
+    brand: "OSK Japón",
+    size_spec: "Kit 11 piezas",
+    specs: { Motor: "YD25DDTi", Origen: "Japón" },
     vehicle_fitment: "Nissan Navara / Frontier YD25DDTi",
     shelf_location: "B-04-02",
     sale_price: "680.00",
@@ -161,6 +196,10 @@ export const INITIAL_CATALOG: OmniboxItem[] = [
     name: "Aceite Mineral 20W50 SL Gasolinero (Litro)",
     item_type: "LUBRICANT_BULK",
     workshop_dispatch_mode: "IMMEDIATE_VOUCHER",
+    unit_of_measure: "LTR",
+    brand: "Castrol GTX",
+    size_spec: "1 Litro",
+    specs: { Viscosidad: "20W50", Norma: "API SL" },
     vehicle_fitment: "Motores Gasolineros / Flota Urbana",
     shelf_location: "CIL-04",
     sale_price: "22.50",
@@ -176,6 +215,11 @@ export const INITIAL_CATALOG: OmniboxItem[] = [
     name: "Pastillas de Freno Delanteras Cerámicas Hilux Revo",
     item_type: "PART",
     workshop_dispatch_mode: "RESERVE_ON_APPROVE",
+    unit_of_measure: "JGO",
+    brand: "Brembo",
+    size_spec: "Eje Delantero (4 uds)",
+    color: "Rojo / Cerámico",
+    specs: { Material: "Cerámico", Eje: "Delantero" },
     vehicle_fitment: "Toyota Hilux Revo 2016-2025",
     shelf_location: "C-02-01",
     sale_price: "165.00",
@@ -191,6 +235,10 @@ export const INITIAL_CATALOG: OmniboxItem[] = [
     name: "Kit de Embrague Completo (Disco + Plato + Collarín)",
     item_type: "PART",
     workshop_dispatch_mode: "RESERVE_ON_APPROVE",
+    unit_of_measure: "KIT",
+    brand: "Aisin",
+    size_spec: "275mm / 21 estrías",
+    specs: { Incluye: "Disco + Plato + Collarín" },
     vehicle_fitment: "Toyota Hilux 1KD / Fortuner",
     shelf_location: "D-01-01",
     sale_price: "890.00",
@@ -206,6 +254,9 @@ export const INITIAL_CATALOG: OmniboxItem[] = [
     name: "Valvulina Transmisión 80W90 GL-5 (Galón)",
     item_type: "LUBRICANT_BULK",
     workshop_dispatch_mode: "IMMEDIATE_VOUCHER",
+    unit_of_measure: "GLL",
+    size_spec: "1 Galón",
+    specs: { Viscosidad: "80W90", Norma: "API GL-5" },
     vehicle_fitment: "Cajas Mecánicas y Coronas 4x4",
     shelf_location: "CIL-06",
     sale_price: "94.00",
@@ -221,6 +272,8 @@ export const INITIAL_CATALOG: OmniboxItem[] = [
     name: "Servicio Mantenimiento Preventivo 10,000 km + Escáner",
     item_type: "SERVICE",
     workshop_dispatch_mode: "RESERVE_ON_APPROVE",
+    unit_of_measure: "ZZ",
+    specs: { Duración: "90 min", Incluye: "Escáner OBD2" },
     vehicle_fitment: "Vehículos Diésel y Gasolineros",
     shelf_location: "BAHÍA-01",
     sale_price: "180.00",
@@ -247,6 +300,45 @@ export const INITIAL_WORK_ORDERS: WorkOrderCard[] = [
     vouchersCount: 1,
     estimatedTotal: 1248.0,
     createdAt: "Hoy 08:35",
+    customerDoc: "20601234567",
+    items: [
+      {
+        id: "woi-1",
+        catalogItemId: "01940000-0000-7000-8000-000000000405",
+        sku: "REP-EMB-041",
+        description: "Kit de Embrague Completo (Disco + Plato + Collarín)",
+        itemType: "PART",
+        dispatchMode: "RESERVE_ON_APPROVE",
+        qty: 1,
+        unitPrice: 890,
+        taxAffectation: "10",
+        stockReserved: true,
+      },
+      {
+        id: "woi-2",
+        catalogItemId: "01940000-0000-7000-8000-000000000402",
+        sku: "LUB-15W40-GL",
+        description: "Aceite Diésel 15W40 CI-4 a Granel (Galón)",
+        itemType: "LUBRICANT_BULK",
+        dispatchMode: "IMMEDIATE_VOUCHER",
+        qty: 2,
+        unitPrice: 78,
+        taxAffectation: "20",
+        voucherIssued: true,
+        voucherNumber: "VC-2026-0088",
+      },
+      {
+        id: "woi-3",
+        catalogItemId: "01940000-0000-7000-8000-000000000408",
+        sku: "SRV-MANT-001",
+        description: "Servicio Mantenimiento Preventivo 10,000 km + Escáner",
+        itemType: "SERVICE",
+        dispatchMode: "SERVICE",
+        qty: 1,
+        unitPrice: 180,
+        taxAffectation: "10",
+      },
+    ],
   },
   {
     id: "ot-102",
@@ -295,6 +387,45 @@ export const INITIAL_WORK_ORDERS: WorkOrderCard[] = [
     vouchersCount: 2,
     estimatedTotal: 492.0,
     createdAt: "Ayer 16:40",
+    customerDoc: "20491122334",
+    items: [
+      {
+        id: "woi-4",
+        catalogItemId: "01940000-0000-7000-8000-000000000401",
+        sku: "REP-HILUX-001",
+        description: "Filtro de Aceite Toyota Hilux 2KD / 1KD Original",
+        itemType: "PART",
+        dispatchMode: "RESERVE_ON_APPROVE",
+        qty: 1,
+        unitPrice: 45,
+        taxAffectation: "10",
+        stockReserved: true,
+      },
+      {
+        id: "woi-5",
+        catalogItemId: "01940000-0000-7000-8000-000000000407",
+        sku: "LUB-80W90-GL",
+        description: "Valvulina Transmisión 80W90 GL-5 (Galón)",
+        itemType: "LUBRICANT_BULK",
+        dispatchMode: "IMMEDIATE_VOUCHER",
+        qty: 2,
+        unitPrice: 92,
+        taxAffectation: "20",
+        voucherIssued: true,
+        voucherNumber: "VC-2026-0085",
+      },
+      {
+        id: "woi-6",
+        catalogItemId: "01940000-0000-7000-8000-000000000408",
+        sku: "SRV-MANT-001",
+        description: "Servicio Mantenimiento Preventivo 10,000 km + Escáner",
+        itemType: "SERVICE",
+        dispatchMode: "SERVICE",
+        qty: 1,
+        unitPrice: 180,
+        taxAffectation: "10",
+      },
+    ],
   },
   {
     id: "ot-105",
@@ -862,5 +993,287 @@ export const INITIAL_CUSTOMERS: CustomerProfile[] = [
     ],
   },
 ];
+
+export interface SupplierProfile {
+  id: string;
+  ruc: string;
+  name: string;
+  contactName: string;
+  phone: string;
+  email?: string;
+  specialty: string;
+}
+
+export interface PurchaseInvoiceLine {
+  catalogItemId: string;
+  sku: string;
+  name: string;
+  qty: number;
+  unitCost: number;
+}
+
+export interface PurchaseInvoice {
+  id: string;
+  date: string;
+  supplierId: string;
+  supplierName: string;
+  supplierRuc: string;
+  invoiceNumber: string;
+  paymentCondition: "CONTADO" | "CREDITO_15" | "CREDITO_30";
+  paymentStatus: "PAID" | "PENDING";
+  totalAmount: number;
+  notes?: string;
+  lines: PurchaseInvoiceLine[];
+}
+
+export const INITIAL_SUPPLIERS: SupplierProfile[] = [
+  {
+    id: "sup-1",
+    ruc: "20100128056",
+    name: "IMPORTADORA AUTOMOTRIZ DEL ORIENTE S.A.C.",
+    contactName: "Luis Ramírez",
+    phone: "981 304 510",
+    email: "ventas@auto-oriente.pe",
+    specialty: "Repuestos Toyota / Nissan Originales",
+  },
+  {
+    id: "sup-2",
+    ruc: "20512984412",
+    name: "LUBRICANTES AMAZÓNICOS DISTRIBUIDORA S.R.L.",
+    contactName: "Patricia Vela",
+    phone: "975 612 889",
+    email: "pedidos@lubriamazon.pe",
+    specialty: "Aceites a granel 15W40, 20W50 y Valvulinas",
+  },
+  {
+    id: "sup-3",
+    ruc: "20604419201",
+    name: "FRENOS Y EMBRAGUES PERÚ S.A.C.",
+    contactName: "Jorge Saldaña",
+    phone: "992 140 330",
+    specialty: "Pastillas cerámicas, kits de embrague y distribución",
+  },
+];
+
+export const INITIAL_PURCHASES: PurchaseInvoice[] = [
+  {
+    id: "pur-1",
+    date: "Ayer 14:20",
+    supplierId: "sup-2",
+    supplierName: "LUBRICANTES AMAZÓNICOS DISTRIBUIDORA S.R.L.",
+    supplierRuc: "20512984412",
+    invoiceNumber: "F004-002918",
+    paymentCondition: "CREDITO_15",
+    paymentStatus: "PENDING",
+    totalAmount: 1840.0,
+    notes: "Cilindros de aceite 15W40 CI-4 y valvulina 80W90",
+    lines: [
+      {
+        catalogItemId: "01940000-0000-7000-8000-000000000402",
+        sku: "LUB-15W40-GL",
+        name: "Aceite Diésel 15W40 CI-4 a Granel (Galón)",
+        qty: 20,
+        unitCost: 56.0,
+      },
+      {
+        catalogItemId: "01940000-0000-7000-8000-000000000407",
+        sku: "LUB-80W90-GL",
+        name: "Valvulina Transmisión 80W90 GL-5 (Galón)",
+        qty: 10,
+        unitCost: 72.0,
+      },
+    ],
+  },
+  {
+    id: "pur-2",
+    date: "Hace 4 días",
+    supplierId: "sup-1",
+    supplierName: "IMPORTADORA AUTOMOTRIZ DEL ORIENTE S.A.C.",
+    supplierRuc: "20100128056",
+    invoiceNumber: "F001-018442",
+    paymentCondition: "CONTADO",
+    paymentStatus: "PAID",
+    totalAmount: 1120.0,
+    notes: "Reposición de filtros Hilux y pastillas cerámicas",
+    lines: [
+      {
+        catalogItemId: "01940000-0000-7000-8000-000000000401",
+        sku: "REP-HILUX-001",
+        name: "Filtro de Aceite Toyota Hilux 2KD / 1KD Original",
+        qty: 16,
+        unitCost: 27.5,
+      },
+      {
+        catalogItemId: "01940000-0000-7000-8000-000000000404",
+        sku: "REP-FRN-092",
+        name: "Pastillas de Freno Delanteras Cerámicas Hilux Revo",
+        qty: 6,
+        unitCost: 113.33,
+      },
+    ],
+  },
+];
+
+export interface QuotationLine {
+  catalogItemId: string;
+  sku: string;
+  name: string;
+  itemType: "PART" | "LUBRICANT_BULK" | "SERVICE";
+  qty: number;
+  unitPrice: number;
+  taxAffectation: "10" | "20" | "30";
+}
+
+export interface QuotationRecord {
+  id: string;
+  code: string;
+  createdAt: string;
+  validUntil: string;
+  customerId?: string;
+  customerDoc: string;
+  customerName: string;
+  customerPhone?: string;
+  vehiclePlate?: string;
+  vehicleLabel?: string;
+  discountPercent: number;
+  total: number;
+  status: "OPEN" | "CONVERTED_POS" | "CONVERTED_OT";
+  notes?: string;
+  lines: QuotationLine[];
+}
+
+export const INITIAL_QUOTATIONS: QuotationRecord[] = [
+  {
+    id: "cot-1",
+    code: "COT-2026-0041",
+    createdAt: "Hoy 09:30",
+    validUntil: "Válida 7 días",
+    customerId: "cust-1",
+    customerDoc: "20601234567",
+    customerName: "TRANSPORTES SELVA SUR S.A.C.",
+    customerPhone: "982441120",
+    vehiclePlate: "X3K-842",
+    vehicleLabel: "Toyota Hilux 2KD 4x4",
+    discountPercent: 12,
+    total: 420.11,
+    status: "OPEN",
+    notes: "Mantenimiento preventivo 120,000 km + cambio de aceite 15W40",
+    lines: [
+      {
+        catalogItemId: "01940000-0000-7000-8000-000000000401",
+        sku: "REP-HILUX-001",
+        name: "Filtro de Aceite Toyota Hilux 2KD / 1KD Original",
+        itemType: "PART",
+        qty: 1,
+        unitPrice: 45,
+        taxAffectation: "10",
+      },
+      {
+        catalogItemId: "01940000-0000-7000-8000-000000000402",
+        sku: "LUB-15W40-GL",
+        name: "Aceite Diésel 15W40 CI-4 a Granel (Galón)",
+        itemType: "LUBRICANT_BULK",
+        qty: 2,
+        unitPrice: 78,
+        taxAffectation: "20",
+      },
+      {
+        catalogItemId: "01940000-0000-7000-8000-000000000408",
+        sku: "SRV-MANT-001",
+        name: "Servicio Mantenimiento Preventivo 10,000 km + Escáner",
+        itemType: "SERVICE",
+        qty: 1,
+        unitPrice: 180,
+        taxAffectation: "10",
+      },
+    ],
+  },
+];
+
+export interface ReceivablePayment {
+  id: string;
+  date: string;
+  amount: number;
+  paymentMethod: PaymentMethod;
+  reference: string;
+  actor: string;
+}
+
+export interface ReceivableAccount {
+  id: string;
+  invoiceNumber: string;
+  customerDoc: string;
+  customerName: string;
+  issuedAt: string;
+  dueDate: string;
+  totalAmount: number;
+  paidAmount: number;
+  status: "PENDING" | "PARTIAL" | "OVERDUE" | "PAID";
+  notes?: string;
+  payments: ReceivablePayment[];
+}
+
+export const INITIAL_RECEIVABLES: ReceivableAccount[] = [
+  {
+    id: "rec-1",
+    invoiceNumber: "F001-004812",
+    customerDoc: "20601234567",
+    customerName: "TRANSPORTES SELVA SUR S.A.C.",
+    issuedAt: "Hace 18 días",
+    dueDate: "Vencida (hace 3 días)",
+    totalAmount: 2450.0,
+    paidAmount: 1000.0,
+    status: "OVERDUE",
+    notes: "Mantenimiento preventivo de 2 camionetas Hilux + repuestos",
+    payments: [
+      {
+        id: "pay-1",
+        date: "Hace 8 días",
+        amount: 1000.0,
+        paymentMethod: "TRANSFER",
+        reference: "OP-BCP-882190",
+        actor: "caja.mostrador",
+      },
+    ],
+  },
+  {
+    id: "rec-2",
+    invoiceNumber: "F001-004839",
+    customerDoc: "20491122334",
+    customerName: "AGROINDUSTRIAL ALTO MAYO S.A.",
+    issuedAt: "Hace 5 días",
+    dueDate: "Vence en 10 días",
+    totalAmount: 1380.0,
+    paidAmount: 0,
+    status: "PENDING",
+    notes: "Crédito 15 días — Repuestos Mitsubishi L200",
+    payments: [],
+  },
+  {
+    id: "rec-3",
+    invoiceNumber: "F001-004790",
+    customerDoc: "10419822314",
+    customerName: "MECÁNICA AUTOMOTRIZ EL PROGRESO",
+    issuedAt: "Hace 12 días",
+    dueDate: "Cancelada",
+    totalAmount: 890.0,
+    paidAmount: 890.0,
+    status: "PAID",
+    notes: "Kit de embrague Hilux",
+    payments: [
+      {
+        id: "pay-2",
+        date: "Ayer 15:10",
+        amount: 890.0,
+        paymentMethod: "YAPE_PLIN",
+        reference: "YAPE-986203",
+        actor: "caja.mostrador",
+      },
+    ],
+  },
+];
+
+
+
 
 

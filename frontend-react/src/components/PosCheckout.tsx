@@ -6,7 +6,9 @@ import {
   PaymentMethod,
   SunatDocument,
 } from "../data/demoData";
+import { CustomerSearchSelect } from "./CustomerSearchSelect";
 import { IconPlus, IconPrinter, IconTrash } from "./Icons";
+import { formatUnitLabel, ProductThumbnail } from "./ProductThumbnail";
 import { ReceiptFormat, ReceiptPreviewModal } from "./ReceiptPreviewModal";
 
 export interface PosLine {
@@ -343,11 +345,23 @@ export function PosCheckout({
                 <div className="pm-product-card__meta">
                   <span className="tabular-nums">{item.sku}</span>
                   <span className={`pm-badge tabular-nums ${stockBadgeClass}`}>
-                    {item.item_type === "SERVICE" ? "Servicio" : `Disp: ${avail.toFixed(0)}`}
+                    {item.item_type === "SERVICE"
+                      ? "Servicio"
+                      : `Disp: ${avail.toFixed(0)} ${formatUnitLabel(item.unit_of_measure)}`}
                   </span>
                 </div>
 
-                <div className="pm-product-card__name">{item.name}</div>
+                <div style={{ display: "flex", gap: "0.55rem", alignItems: "flex-start" }}>
+                  <ProductThumbnail item={item} size={36} />
+                  <div style={{ minWidth: 0 }}>
+                    <div className="pm-product-card__name">{item.name}</div>
+                    <div style={{ fontSize: "0.72rem", color: "var(--pm-text-muted)" }}>
+                      {item.brand || "Sin marca"}
+                      {item.size_spec ? ` · ${item.size_spec}` : ""}
+                      {item.color ? ` · ${item.color}` : ""}
+                    </div>
+                  </div>
+                </div>
 
                 <div style={{ fontSize: "0.75rem", color: "var(--pm-text-muted)" }}>
                   {item.oem_code ? `OEM: ${item.oem_code} · ` : ""}
@@ -362,8 +376,11 @@ export function PosCheckout({
                 </div>
 
                 <div className="pm-product-card__footer">
-                  <strong className="tabular-nums" style={{ fontSize: "1rem" }}>
-                    S/ {Number(item.sale_price).toFixed(2)}
+                  <strong className="tabular-nums" style={{ fontSize: "0.96rem" }}>
+                    S/ {Number(item.sale_price).toFixed(2)}{" "}
+                    <span style={{ fontSize: "0.72rem", fontWeight: 500, color: "var(--pm-text-muted)" }}>
+                      / {formatUnitLabel(item.unit_of_measure)}
+                    </span>
                   </strong>
                   <button
                     type="button"
@@ -419,20 +436,14 @@ export function PosCheckout({
         </div>
 
         <div className="pm-field" style={{ marginBottom: "0.65rem" }}>
-          <label className="pm-label">Cliente Registrado (Descuento Automático)</label>
-          <select
-            className="pm-select"
-            value={selectedCustomerId ?? ""}
-            onChange={(e) => onSelectCustomer(e.target.value || null)}
-          >
-            <option value="">Cliente eventual (0% descuento)</option>
-            {customers.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name} ({c.docType} {c.docNumber})
-                {c.discountPercent > 0 ? ` — ${c.discountPercent}% desc.` : ""}
-              </option>
-            ))}
-          </select>
+          <CustomerSearchSelect
+            customers={customers}
+            selectedCustomerId={selectedCustomerId}
+            onSelect={(c) => onSelectCustomer(c?.id ?? null)}
+            label="Cliente Registrado (Descuento Automático)"
+            placeholder="Buscar por nombre, DNI, RUC o placa..."
+            emptyOptionLabel="Cliente eventual (0% descuento)"
+          />
           {selectedCustomer && activeDiscountPercent > 0 && (
             <div style={{ marginTop: "0.35rem" }}>
               <span className={`pm-badge ${CUSTOMER_TIER_CONFIG[selectedCustomer.tier].badgeClass}`}>

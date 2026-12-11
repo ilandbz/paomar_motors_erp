@@ -12,6 +12,7 @@ import { ChangePasswordModal } from "./components/ChangePasswordModal";
 import { CustomersView } from "./components/CustomersView";
 import { DashboardOverview } from "./components/DashboardOverview";
 import {
+  IconBarChart,
   IconBoxes,
   IconDashboard,
   IconKey,
@@ -31,9 +32,14 @@ import { InvoicesView } from "./components/InvoicesView";
 import { LoginScreen } from "./components/LoginScreen";
 import { Omnibox } from "./components/Omnibox";
 import { PosCheckout, PosLine } from "./components/PosCheckout";
+import { PurchasesView } from "./components/PurchasesView";
+import { QuotationsView } from "./components/QuotationsView";
+import { ReceivablesView } from "./components/ReceivablesView";
+import { ReportsView } from "./components/ReportsView";
 import { SplashScreen } from "./components/SplashScreen";
 import { UsersManagement } from "./components/UsersManagement";
 import { WorkshopKanban } from "./components/WorkshopKanban";
+import { loadPreviewState, savePreviewState } from "./utils/previewStorage";
 import {
   CashMovement,
   CashSession,
@@ -43,23 +49,37 @@ import {
   INITIAL_CUSTOMERS,
   INITIAL_INVOICES,
   INITIAL_KARDEX,
+  INITIAL_PURCHASES,
+  INITIAL_QUOTATIONS,
+  INITIAL_RECEIVABLES,
+  INITIAL_SUPPLIERS,
   INITIAL_USER_AUDIT,
   INITIAL_USERS,
   INITIAL_WORK_ORDERS,
   KanbanColumnId,
   KardexEntry,
+  PaymentMethod,
+  PurchaseInvoice,
+  QuotationRecord,
+  ReceivableAccount,
   SunatDocument,
+  SupplierProfile,
   WorkOrderCard,
+  WorkOrderItem,
 } from "./data/demoData";
 
 type ActiveTab =
   | "dashboard"
   | "pos"
+  | "quotations"
   | "customers"
+  | "receivables"
   | "cash"
   | "workshop"
   | "inventory"
+  | "purchases"
   | "invoices"
+  | "reports"
   | "users";
 
 export function App() {
@@ -72,17 +92,52 @@ export function App() {
   const [omniboxOpen, setOmniboxOpen] = useState(false);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
 
-  // Estado compartido entre módulos (Mostrador POS, Inventario/Kardex, Taller OT, SUNAT y Usuarios)
-  const [catalog, setCatalog] = useState<OmniboxItem[]>(INITIAL_CATALOG);
-  const [customers, setCustomers] = useState<CustomerProfile[]>(INITIAL_CUSTOMERS);
+  // Estado compartido entre módulos (con persistencia local en Modo Vista Previa)
+  const [catalog, setCatalog] = useState<OmniboxItem[]>(() =>
+    loadPreviewState("catalog", INITIAL_CATALOG)
+  );
+  const [customers, setCustomers] = useState<CustomerProfile[]>(() =>
+    loadPreviewState("customers", INITIAL_CUSTOMERS)
+  );
+  const [suppliers, setSuppliers] = useState<SupplierProfile[]>(() =>
+    loadPreviewState("suppliers", INITIAL_SUPPLIERS)
+  );
+  const [purchases, setPurchases] = useState<PurchaseInvoice[]>(() =>
+    loadPreviewState("purchases", INITIAL_PURCHASES)
+  );
+  const [quotations, setQuotations] = useState<QuotationRecord[]>(() =>
+    loadPreviewState("quotations", INITIAL_QUOTATIONS)
+  );
+  const [receivables, setReceivables] = useState<ReceivableAccount[]>(() =>
+    loadPreviewState("receivables", INITIAL_RECEIVABLES)
+  );
   const [selectedPosCustomerId, setSelectedPosCustomerId] = useState<string | null>(null);
   const [posLines, setPosLines] = useState<PosLine[]>([]);
-  const [workOrders, setWorkOrders] = useState<WorkOrderCard[]>(INITIAL_WORK_ORDERS);
-  const [kardex, setKardex] = useState<KardexEntry[]>(INITIAL_KARDEX);
-  const [invoices, setInvoices] = useState<SunatDocument[]>(INITIAL_INVOICES);
-  const [cashSessions, setCashSessions] = useState<CashSession[]>(INITIAL_CASH_SESSIONS);
+  const [workOrders, setWorkOrders] = useState<WorkOrderCard[]>(() =>
+    loadPreviewState("workOrders", INITIAL_WORK_ORDERS)
+  );
+  const [kardex, setKardex] = useState<KardexEntry[]>(() =>
+    loadPreviewState("kardex", INITIAL_KARDEX)
+  );
+  const [invoices, setInvoices] = useState<SunatDocument[]>(() =>
+    loadPreviewState("invoices", INITIAL_INVOICES)
+  );
+  const [cashSessions, setCashSessions] = useState<CashSession[]>(() =>
+    loadPreviewState("cashSessions", INITIAL_CASH_SESSIONS)
+  );
   const [managedUsers, setManagedUsers] = useState<ManagedUser[]>(INITIAL_USERS);
   const [userAuditEvents, setUserAuditEvents] = useState<UserAuditEvent[]>(INITIAL_USER_AUDIT);
+
+  useEffect(() => savePreviewState("catalog", catalog), [catalog]);
+  useEffect(() => savePreviewState("customers", customers), [customers]);
+  useEffect(() => savePreviewState("suppliers", suppliers), [suppliers]);
+  useEffect(() => savePreviewState("purchases", purchases), [purchases]);
+  useEffect(() => savePreviewState("quotations", quotations), [quotations]);
+  useEffect(() => savePreviewState("receivables", receivables), [receivables]);
+  useEffect(() => savePreviewState("workOrders", workOrders), [workOrders]);
+  useEffect(() => savePreviewState("kardex", kardex), [kardex]);
+  useEffect(() => savePreviewState("invoices", invoices), [invoices]);
+  useEffect(() => savePreviewState("cashSessions", cashSessions), [cashSessions]);
 
   useEffect(() => {
     let active = true;
@@ -294,6 +349,487 @@ export function App() {
     );
   };
 
+  const recalcOrderTotals = (order: WorkOrderCard, nextItems: WorkOrderItem[]): WorkOrderCard => {
+    const estimatedTotal = nextItems.reduce((sum, it) => {
+      if (it.customerSupplied) return sum;
+      const base = it.qty * it.unitPrice;
+      const igv = it.taxAffectation === "10" ? base * 0.18 : 0;
+      return sum + base + igv;
+    }, 0);
+    const reservedPartsCount = nextItems.filter(
+      (it) => !it.customerSupplied && it.dispatchMode === "RESERVE_ON_APPROVE"
+    ).length;
+    const vouchersCount = nextItems.filter((it) => it.voucherIssued).length;
+    return {
+      ...order,
+      items: nextItems,
+      estimatedTotal: Number(estimatedTotal.toFixed(2)),
+      reservedPartsCount,
+      vouchersCount,
+    };
+  };
+
+  const handleAddOrderItem = (orderId: string, item: WorkOrderItem) => {
+    setWorkOrders((prev) =>
+      prev.map((o) => (o.id === orderId ? recalcOrderTotals(o, [...(o.items ?? []), item]) : o))
+    );
+
+    if (!item.customerSupplied && item.dispatchMode === "RESERVE_ON_APPROVE" && item.catalogItemId) {
+      setCatalog((prev) =>
+        prev.map((cat) => {
+          if (cat.catalog_item_id !== item.catalogItemId) return cat;
+          const phys = Number(cat.physical_qty);
+          const nextRes = Number(cat.reserved_qty) + item.qty;
+          const nextAvail = Math.max(0, phys - nextRes);
+          return {
+            ...cat,
+            reserved_qty: nextRes.toFixed(3),
+            available_qty: nextAvail.toFixed(3),
+          };
+        })
+      );
+    }
+  };
+
+  const handleRemoveOrderItem = (orderId: string, itemId: string) => {
+    const targetOrder = workOrders.find((o) => o.id === orderId);
+    const removed = targetOrder?.items?.find((it) => it.id === itemId);
+    setWorkOrders((prev) =>
+      prev.map((o) =>
+        o.id === orderId
+          ? recalcOrderTotals(
+              o,
+              (o.items ?? []).filter((it) => it.id !== itemId)
+            )
+          : o
+      )
+    );
+
+    if (removed && !removed.customerSupplied && removed.stockReserved && removed.catalogItemId) {
+      setCatalog((prev) =>
+        prev.map((cat) => {
+          if (cat.catalog_item_id !== removed.catalogItemId) return cat;
+          const phys = Number(cat.physical_qty);
+          const nextRes = Math.max(0, Number(cat.reserved_qty) - removed.qty);
+          const nextAvail = Math.max(0, phys - nextRes);
+          return {
+            ...cat,
+            reserved_qty: nextRes.toFixed(3),
+            available_qty: nextAvail.toFixed(3),
+          };
+        })
+      );
+    }
+  };
+
+  const handleIssueOrderVoucher = (orderId: string, itemId: string) => {
+    const targetOrder = workOrders.find((o) => o.id === orderId);
+    const item = targetOrder?.items?.find((it) => it.id === itemId);
+    if (!targetOrder || !item || item.voucherIssued) return;
+
+    const voucherNumber = `VC-2026-${String(Math.floor(Date.now() / 1000) % 10000).padStart(4, "0")}`;
+
+    setWorkOrders((prev) =>
+      prev.map((o) => {
+        if (o.id !== orderId) return o;
+        const nextItems = (o.items ?? []).map((it) =>
+          it.id === itemId ? { ...it, voucherIssued: true, voucherNumber } : it
+        );
+        return recalcOrderTotals(o, nextItems);
+      })
+    );
+
+    if (item.catalogItemId) {
+      setCatalog((prev) =>
+        prev.map((cat) => {
+          if (cat.catalog_item_id !== item.catalogItemId) return cat;
+          const beforePhys = Number(cat.physical_qty);
+          const afterPhys = Math.max(0, beforePhys - item.qty);
+          const res = Number(cat.reserved_qty);
+          const afterAvail = Math.max(0, afterPhys - res);
+
+          setKardex((kPrev) => [
+            {
+              id: `kdx-vc-${Date.now()}`,
+              createdAt: "Ahora",
+              sku: cat.sku,
+              itemName: cat.name,
+              movementType: "WORKSHOP_VOUCHER_OUT",
+              qtyDelta: `-${item.qty.toFixed(3)}`,
+              balanceBefore: beforePhys.toFixed(3),
+              balanceAfter: afterPhys.toFixed(3),
+              reference: `${voucherNumber} (${targetOrder.orderNumber})`,
+              actor: user?.username ?? "almacen",
+            },
+            ...kPrev,
+          ]);
+
+          return {
+            ...cat,
+            physical_qty: afterPhys.toFixed(3),
+            available_qty: afterAvail.toFixed(3),
+          };
+        })
+      );
+    }
+  };
+
+  const handleSettleOrder = (orderId: string, doc: SunatDocument) => {
+    const targetOrder = workOrders.find((o) => o.id === orderId);
+    if (!targetOrder) return;
+
+    setInvoices((prev) => [doc, ...prev]);
+
+    // Descontar solo repuestos que NO salieron ya por Vale de Consumo (cero doble descuento)
+    const itemsToDeduct = (targetOrder.items ?? []).filter(
+      (it) =>
+        !it.customerSupplied &&
+        it.itemType !== "SERVICE" &&
+        !it.voucherIssued &&
+        it.catalogItemId
+    );
+
+    if (itemsToDeduct.length > 0) {
+      const newKardex: KardexEntry[] = [];
+      setCatalog((prev) =>
+        prev.map((cat) => {
+          const match = itemsToDeduct.find((it) => it.catalogItemId === cat.catalog_item_id);
+          if (!match) return cat;
+          const beforePhys = Number(cat.physical_qty);
+          const afterPhys = Math.max(0, beforePhys - match.qty);
+          const nextRes = match.stockReserved
+            ? Math.max(0, Number(cat.reserved_qty) - match.qty)
+            : Number(cat.reserved_qty);
+          const afterAvail = Math.max(0, afterPhys - nextRes);
+
+          newKardex.push({
+            id: `kdx-ot-${Date.now()}-${cat.sku}`,
+            createdAt: "Ahora",
+            sku: cat.sku,
+            itemName: cat.name,
+            movementType: "WORKSHOP_SALE_OUT",
+            qtyDelta: `-${match.qty.toFixed(3)}`,
+            balanceBefore: beforePhys.toFixed(3),
+            balanceAfter: afterPhys.toFixed(3),
+            reference: `${doc.seriesNumber} (${targetOrder.orderNumber})`,
+            actor: user?.username ?? "taller",
+          });
+
+          return {
+            ...cat,
+            physical_qty: afterPhys.toFixed(3),
+            reserved_qty: nextRes.toFixed(3),
+            available_qty: afterAvail.toFixed(3),
+          };
+        })
+      );
+      if (newKardex.length > 0) {
+        setKardex((prev) => [...newKardex, ...prev]);
+      }
+    }
+
+    // Registrar ingreso en el turno de caja abierto
+    setCashSessions((prev) =>
+      prev.map((sess) => {
+        if (sess.status !== "OPEN") return sess;
+        const workshopMovement: CashMovement = {
+          id: `cm-ot-${Date.now()}`,
+          createdAt: "Ahora",
+          movementType: "WORKSHOP_IN",
+          paymentMethod: doc.paymentMethod ?? "CASH",
+          direction: "IN",
+          amount: doc.total,
+          reference: `${doc.seriesNumber} (${targetOrder.orderNumber})`,
+          notes: `${targetOrder.plate} — ${targetOrder.customerName}`,
+          actor: user?.username ?? "caja",
+        };
+        return {
+          ...sess,
+          movements: [workshopMovement, ...sess.movements],
+        };
+      })
+    );
+
+    setWorkOrders((prev) =>
+      prev.map((o) =>
+        o.id === orderId
+          ? {
+              ...o,
+              status: "READY_FOR_DELIVERY",
+              billedInvoiceNumber: doc.seriesNumber,
+            }
+          : o
+      )
+    );
+  };
+
+  const handleRecordPurchase = (purchase: PurchaseInvoice) => {
+    setPurchases((prev) => [purchase, ...prev]);
+
+    const newKardex: KardexEntry[] = [];
+    setCatalog((prev) =>
+      prev.map((cat) => {
+        const line = purchase.lines.find((l) => l.catalogItemId === cat.catalog_item_id);
+        if (!line) return cat;
+
+        const beforePhys = Number(cat.physical_qty);
+        const afterPhys = beforePhys + line.qty;
+        const res = Number(cat.reserved_qty);
+        const afterAvail = Math.max(0, afterPhys - res);
+
+        newKardex.push({
+          id: `kdx-pur-${Date.now()}-${cat.sku}`,
+          createdAt: "Ahora",
+          sku: cat.sku,
+          itemName: cat.name,
+          movementType: "PURCHASE_IN",
+          qtyDelta: `+${line.qty.toFixed(3)}`,
+          balanceBefore: beforePhys.toFixed(3),
+          balanceAfter: afterPhys.toFixed(3),
+          reference: `${purchase.invoiceNumber} (${purchase.supplierName})`,
+          actor: user?.username ?? "almacen",
+        });
+
+        return {
+          ...cat,
+          physical_qty: afterPhys.toFixed(3),
+          available_qty: afterAvail.toFixed(3),
+        };
+      })
+    );
+
+    if (newKardex.length > 0) {
+      setKardex((prev) => [...newKardex, ...prev]);
+    }
+  };
+
+  const handleMarkPurchasePaid = (purchaseId: string) => {
+    setPurchases((prev) =>
+      prev.map((p) => (p.id === purchaseId ? { ...p, paymentStatus: "PAID" } : p))
+    );
+  };
+
+  const handleConvertQuotationToPos = (q: QuotationRecord) => {
+    const nextLines: PosLine[] = [];
+    q.lines.forEach((line) => {
+      const catItem = catalog.find((c) => c.catalog_item_id === line.catalogItemId);
+      if (catItem) {
+        nextLines.push({
+          item: catItem,
+          qty: line.qty,
+          taxAffectation: line.taxAffectation,
+        });
+      }
+    });
+    if (q.customerId) {
+      setSelectedPosCustomerId(q.customerId);
+    }
+    setPosLines(nextLines);
+    setQuotations((prev) =>
+      prev.map((item) => (item.id === q.id ? { ...item, status: "CONVERTED_POS" } : item))
+    );
+    navigateTo("pos");
+  };
+
+  const handleConvertQuotationToWorkOrder = (q: QuotationRecord) => {
+    const nextNumber = `OT-2026-0${146 + workOrders.length}`;
+    const woItems: WorkOrderItem[] = q.lines.map((line, idx) => {
+      const cat = catalog.find((c) => c.catalog_item_id === line.catalogItemId);
+      const dispatchMode: WorkOrderItem["dispatchMode"] =
+        line.itemType === "SERVICE"
+          ? "SERVICE"
+          : cat?.workshop_dispatch_mode === "IMMEDIATE_VOUCHER"
+            ? "IMMEDIATE_VOUCHER"
+            : "RESERVE_ON_APPROVE";
+      return {
+        id: `woi-cot-${Date.now()}-${idx}`,
+        catalogItemId: line.catalogItemId,
+        sku: line.sku,
+        description: line.name,
+        itemType: line.itemType,
+        dispatchMode,
+        qty: line.qty,
+        unitPrice: line.unitPrice,
+        taxAffectation: line.taxAffectation,
+        stockReserved: dispatchMode === "RESERVE_ON_APPROVE",
+        voucherIssued: false,
+      };
+    });
+
+    const newOrder: WorkOrderCard = {
+      id: `ot-${Date.now()}`,
+      orderNumber: nextNumber,
+      plate: q.vehiclePlate || "POR REGISTRAR",
+      vin: "POR REGISTRAR",
+      vehicle: q.vehicleLabel || "Vehículo desde Cotización",
+      customerName: q.customerName,
+      customerDoc: q.customerDoc,
+      mileageKm: 0,
+      technician: "Asignación pendiente",
+      status: "RECEPTION",
+      serviceSummary: q.notes || `Generada desde ${q.code}`,
+      reservedPartsCount: woItems.filter((it) => it.dispatchMode === "RESERVE_ON_APPROVE").length,
+      vouchersCount: 0,
+      estimatedTotal: q.total,
+      createdAt: "Ahora",
+      items: woItems,
+    };
+
+    setWorkOrders((prev) => [newOrder, ...prev]);
+    setQuotations((prev) =>
+      prev.map((item) => (item.id === q.id ? { ...item, status: "CONVERTED_OT" } : item))
+    );
+    navigateTo("workshop");
+  };
+
+  const handleRecordReceivablePayment = (
+    receivableId: string,
+    amount: number,
+    paymentMethod: PaymentMethod,
+    reference: string
+  ) => {
+    const target = receivables.find((r) => r.id === receivableId);
+    if (!target) return;
+
+    setReceivables((prev) =>
+      prev.map((r) => {
+        if (r.id !== receivableId) return r;
+        const nextPaid = Number((r.paidAmount + amount).toFixed(2));
+        const isFullyPaid = nextPaid >= r.totalAmount - 0.01;
+        return {
+          ...r,
+          paidAmount: Math.min(r.totalAmount, nextPaid),
+          status: isFullyPaid ? "PAID" : "PARTIAL",
+          dueDate: isFullyPaid ? "Cancelada" : r.dueDate,
+          payments: [
+            {
+              id: `pay-${Date.now()}`,
+              date: "Ahora",
+              amount,
+              paymentMethod,
+              reference,
+              actor: user?.username ?? "caja",
+            },
+            ...r.payments,
+          ],
+        };
+      })
+    );
+
+    // Ingresar el abono automáticamente al turno de caja abierto
+    setCashSessions((prev) =>
+      prev.map((sess) => {
+        if (sess.status !== "OPEN") return sess;
+        const mov: CashMovement = {
+          id: `cm-cxc-${Date.now()}`,
+          createdAt: "Ahora",
+          movementType: "SALE_IN",
+          paymentMethod,
+          direction: "IN",
+          amount,
+          reference: `${reference} (${target.invoiceNumber})`,
+          notes: `Abono CxC — ${target.customerName}`,
+          actor: user?.username ?? "caja",
+        };
+        return {
+          ...sess,
+          movements: [mov, ...sess.movements],
+        };
+      })
+    );
+  };
+
+  const handleIssueCreditNote = (
+    originalDoc: SunatDocument,
+    reasonCode: string,
+    reasonLabel: string,
+    returnStock: boolean,
+    refundCash: boolean
+  ) => {
+    const ncPrefix = originalDoc.documentType === "01" ? "FC01" : "BC01";
+    const correlative = Math.floor(Date.now() / 1000) % 100000;
+    const ncSeriesNumber = `${ncPrefix}-${String(correlative).padStart(6, "0")}`;
+
+    const creditNote: SunatDocument = {
+      ...originalDoc,
+      id: `nc-${Date.now()}`,
+      issuedAt: "Ahora",
+      documentType: "07",
+      seriesNumber: ncSeriesNumber,
+      relatedSeriesNumber: originalDoc.seriesNumber,
+      creditNoteReason: `${reasonCode} — ${reasonLabel}`,
+      sunatStatus: "QUEUED_OUTBOX",
+    };
+
+    setInvoices((prev) => [
+      creditNote,
+      ...prev.map((d) => (d.id === originalDoc.id ? { ...d, sunatStatus: "VOIDED" as const } : d)),
+    ]);
+
+    if (returnStock) {
+      const newKardex: KardexEntry[] = [];
+      setCatalog((prev) =>
+        prev.map((cat) => {
+          if (cat.item_type === "SERVICE") return cat;
+          const line = originalDoc.lines.find(
+            (l) => l.name.toLowerCase() === cat.name.toLowerCase()
+          );
+          if (!line) return cat;
+
+          const beforePhys = Number(cat.physical_qty);
+          const afterPhys = beforePhys + line.qty;
+          const res = Number(cat.reserved_qty);
+          const afterAvail = Math.max(0, afterPhys - res);
+
+          newKardex.push({
+            id: `kdx-nc-${Date.now()}-${cat.sku}`,
+            createdAt: "Ahora",
+            sku: cat.sku,
+            itemName: cat.name,
+            movementType: "ADJUSTMENT_IN",
+            qtyDelta: `+${line.qty.toFixed(3)}`,
+            balanceBefore: beforePhys.toFixed(3),
+            balanceAfter: afterPhys.toFixed(3),
+            reference: `${ncSeriesNumber} (Anula ${originalDoc.seriesNumber})`,
+            actor: user?.username ?? "caja",
+          });
+
+          return {
+            ...cat,
+            physical_qty: afterPhys.toFixed(3),
+            available_qty: afterAvail.toFixed(3),
+          };
+        })
+      );
+      if (newKardex.length > 0) {
+        setKardex((prev) => [...newKardex, ...prev]);
+      }
+    }
+
+    if (refundCash) {
+      setCashSessions((prev) =>
+        prev.map((sess) => {
+          if (sess.status !== "OPEN") return sess;
+          const refundMov: CashMovement = {
+            id: `cm-nc-${Date.now()}`,
+            createdAt: "Ahora",
+            movementType: "EXPENSE_OUT",
+            paymentMethod: originalDoc.paymentMethod ?? "CASH",
+            direction: "OUT",
+            amount: originalDoc.total,
+            reference: `${ncSeriesNumber} (Ref: ${originalDoc.seriesNumber})`,
+            notes: `Devolución NC — ${originalDoc.customerName}`,
+            actor: user?.username ?? "caja",
+          };
+          return {
+            ...sess,
+            movements: [refundMov, ...sess.movements],
+          };
+        })
+      );
+    }
+  };
+
   const handleCreateProduct = (
     item: OmniboxItem,
     initialQty: number,
@@ -453,10 +989,22 @@ export function App() {
       badge: posLines.length > 0 ? posLines.length : undefined,
     },
     {
+      id: "quotations",
+      label: "Cotizaciones",
+      icon: <IconReceipt size={18} />,
+      badge: quotations.filter((q) => q.status === "OPEN").length || undefined,
+    },
+    {
       id: "customers",
       label: "Clientes y Vehículos",
       icon: <IconUsers size={18} />,
       badge: customers.length,
+    },
+    {
+      id: "receivables",
+      label: "Cuentas por Cobrar",
+      icon: <IconWallet size={18} />,
+      badge: receivables.filter((r) => r.status !== "PAID").length || undefined,
     },
     {
       id: "cash",
@@ -472,10 +1020,21 @@ export function App() {
     },
     { id: "inventory", label: "Inventario & Kardex", icon: <IconBoxes size={18} /> },
     {
+      id: "purchases",
+      label: "Compras y Proveedores",
+      icon: <IconReceipt size={18} />,
+      badge: purchases.filter((p) => p.paymentStatus === "PENDING").length || undefined,
+    },
+    {
       id: "invoices",
       label: "Comprobantes SUNAT",
       icon: <IconReceipt size={18} />,
       badge: invoices.length,
+    },
+    {
+      id: "reports",
+      label: "Reportes",
+      icon: <IconBarChart size={18} />,
     },
     ...(canManageUsers
       ? [
@@ -492,11 +1051,15 @@ export function App() {
   const pageTitles: Record<ActiveTab, string> = {
     dashboard: "Panel Operativo",
     pos: "Mostrador POS & Facturación",
+    quotations: "Cotizaciones y Proformas",
     customers: "Clientes, Vehículos y Descuentos",
+    receivables: "Cuentas por Cobrar y Créditos",
     cash: "Caja, Movimientos & Arqueo",
     workshop: "Órdenes de Taller (OT)",
     inventory: "Inventario & Kardex Inmutable",
+    purchases: "Compras a Proveedores e Ingresos",
     invoices: "Comprobantes Electrónicos SUNAT",
+    reports: "Reportes Gerenciales y Contables",
     users: "Usuarios, Roles y Seguridad",
   };
 
@@ -668,6 +1231,17 @@ export function App() {
             />
           )}
 
+          {tab === "quotations" && (
+            <QuotationsView
+              quotations={quotations}
+              customers={customers}
+              catalog={catalog}
+              onCreateQuotation={(q) => setQuotations((prev) => [q, ...prev])}
+              onConvertToPos={handleConvertQuotationToPos}
+              onConvertToWorkOrder={handleConvertQuotationToWorkOrder}
+            />
+          )}
+
           {tab === "customers" && (
             <CustomersView
               customers={customers}
@@ -679,6 +1253,17 @@ export function App() {
                 setSelectedPosCustomerId(c.id);
                 navigateTo("pos");
               }}
+            />
+          )}
+
+          {tab === "receivables" && (
+            <ReceivablesView
+              receivables={receivables}
+              customers={customers}
+              cashIsOpen={hasOpenCash}
+              onAddReceivable={(acc) => setReceivables((prev) => [acc, ...prev])}
+              onRecordPayment={handleRecordReceivablePayment}
+              onGoToCash={() => navigateTo("cash")}
             />
           )}
 
@@ -695,9 +1280,18 @@ export function App() {
           {tab === "workshop" && (
             <WorkshopKanban
               branchId={user.branch_id}
+              cashierUsername={user.username}
+              cashIsOpen={hasOpenCash}
+              catalog={catalog}
+              customers={customers}
               orders={workOrders}
               onCreateOrder={handleCreateOrder}
               onMoveOrder={handleMoveOrder}
+              onAddOrderItem={handleAddOrderItem}
+              onRemoveOrderItem={handleRemoveOrderItem}
+              onIssueOrderVoucher={handleIssueOrderVoucher}
+              onSettleOrder={handleSettleOrder}
+              onGoToCash={() => navigateTo("cash")}
             />
           )}
 
@@ -715,7 +1309,33 @@ export function App() {
             />
           )}
 
-          {tab === "invoices" && <InvoicesView invoices={invoices} />}
+          {tab === "purchases" && (
+            <PurchasesView
+              suppliers={suppliers}
+              purchases={purchases}
+              catalog={catalog}
+              onAddSupplier={(s) => setSuppliers((prev) => [s, ...prev])}
+              onRecordPurchase={handleRecordPurchase}
+              onMarkPurchasePaid={handleMarkPurchasePaid}
+            />
+          )}
+
+          {tab === "invoices" && (
+            <InvoicesView
+              invoices={invoices}
+              onIssueCreditNote={handleIssueCreditNote}
+            />
+          )}
+
+          {tab === "reports" && (
+            <ReportsView
+              invoices={invoices}
+              cashSessions={cashSessions}
+              workOrders={workOrders}
+              catalog={catalog}
+              customers={customers}
+            />
+          )}
 
           {tab === "users" && (
             <UsersManagement

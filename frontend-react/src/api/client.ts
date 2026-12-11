@@ -6,6 +6,11 @@ export interface OmniboxItem {
   item_type: "PART" | "LUBRICANT_BULK" | "SERVICE";
   workshop_dispatch_mode?: "RESERVE_ON_APPROVE" | "IMMEDIATE_VOUCHER";
   unit_of_measure?: string;
+  brand?: string;
+  image_url?: string;
+  size_spec?: string;
+  color?: string;
+  specs?: Record<string, string>;
   unit_cost?: string;
   vehicle_fitment?: string;
   shelf_location: string | null;

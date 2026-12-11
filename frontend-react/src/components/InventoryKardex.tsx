@@ -6,7 +6,9 @@ import {
   updateCatalogItemApi,
 } from "../api/client";
 import { KardexEntry } from "../data/demoData";
-import { IconBoxes, IconEdit, IconPlus } from "./Icons";
+import { IconBoxes, IconEdit, IconPlus, IconTrash } from "./Icons";
+import { formatUnitLabel, ProductThumbnail } from "./ProductThumbnail";
+import { optimizeProductImage } from "../utils/imageOptimizer";
 
 export type ManualMovementType =
   | "PURCHASE_IN"
@@ -73,6 +75,12 @@ export function InventoryKardex({
   const [taxAffectation, setTaxAffectation] = useState<"10" | "20" | "30">("10");
   const [shelfLocation, setShelfLocation] = useState("");
   const [vehicleFitment, setVehicleFitment] = useState("");
+  const [brand, setBrand] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
+  const [imageStatus, setImageStatus] = useState<{ type: "ok" | "error"; text: string } | null>(null);
+  const [sizeSpec, setSizeSpec] = useState("");
+  const [color, setColor] = useState("");
+  const [specRows, setSpecRows] = useState<Array<{ key: string; value: string }>>([]);
   const [unitCost, setUnitCost] = useState("");
   const [salePrice, setSalePrice] = useState("");
   const [initialQty, setInitialQty] = useState("0");
@@ -101,6 +109,12 @@ export function InventoryKardex({
     setTaxAffectation("10");
     setShelfLocation("");
     setVehicleFitment("");
+    setBrand("");
+    setImageUrl("");
+    setImageStatus(null);
+    setSizeSpec("");
+    setColor("");
+    setSpecRows([]);
     setUnitCost("");
     setSalePrice("");
     setInitialQty("10");
@@ -123,6 +137,14 @@ export function InventoryKardex({
     setTaxAffectation(item.default_tax_affectation);
     setShelfLocation(item.shelf_location ?? "");
     setVehicleFitment(item.vehicle_fitment ?? "");
+    setBrand(item.brand ?? "");
+    setImageUrl(item.image_url ?? "");
+    setImageStatus(null);
+    setSizeSpec(item.size_spec ?? "");
+    setColor(item.color ?? "");
+    setSpecRows(
+      item.specs ? Object.entries(item.specs).map(([key, value]) => ({ key, value })) : []
+    );
     setUnitCost(item.unit_cost ?? "");
     setSalePrice(item.sale_price);
     setProductError(null);
@@ -196,6 +218,11 @@ export function InventoryKardex({
         return;
       }
 
+      const specsRecord: Record<string, string> = {};
+      specRows.forEach((r) => {
+        if (r.key.trim() && r.value.trim()) specsRecord[r.key.trim()] = r.value.trim();
+      });
+
       const newItem: OmniboxItem = {
         catalog_item_id: `item-${Date.now()}`,
         sku: cleanSku,
@@ -204,6 +231,11 @@ export function InventoryKardex({
         item_type: itemType,
         workshop_dispatch_mode: dispatchMode,
         unit_of_measure: unitOfMeasure,
+        brand: brand.trim() || undefined,
+        image_url: imageUrl.trim() || undefined,
+        size_spec: sizeSpec.trim() || undefined,
+        color: color.trim() || undefined,
+        specs: Object.keys(specsRecord).length > 0 ? specsRecord : undefined,
         unit_cost: parsedCost.toFixed(4),
         vehicle_fitment: vehicleFitment.trim() || undefined,
         shelf_location: shelfLocation.trim() ? shelfLocation.trim().toUpperCase() : null,
@@ -253,12 +285,22 @@ export function InventoryKardex({
     }
 
     if (productModalMode === "edit" && editingItem) {
+      const specsRecord: Record<string, string> = {};
+      specRows.forEach((r) => {
+        if (r.key.trim() && r.value.trim()) specsRecord[r.key.trim()] = r.value.trim();
+      });
+
       const updatedItem: OmniboxItem = {
         ...editingItem,
         oem_code: oemCode.trim() ? oemCode.trim().toUpperCase() : null,
         name: cleanName,
         workshop_dispatch_mode: dispatchMode,
         unit_of_measure: unitOfMeasure,
+        brand: brand.trim() || undefined,
+        image_url: imageUrl.trim() || undefined,
+        size_spec: sizeSpec.trim() || undefined,
+        color: color.trim() || undefined,
+        specs: Object.keys(specsRecord).length > 0 ? specsRecord : undefined,
         unit_cost: parsedCost.toFixed(4),
         vehicle_fitment: vehicleFitment.trim() || undefined,
         shelf_location: shelfLocation.trim() ? shelfLocation.trim().toUpperCase() : null,
@@ -522,12 +564,42 @@ export function InventoryKardex({
                         )}
                       </td>
                       <td>
-                        <strong>{item.name}</strong>
-                        {item.vehicle_fitment && (
-                          <div style={{ fontSize: "0.76rem", color: "var(--pm-text-muted)" }}>
-                            {item.vehicle_fitment}
+                        <div style={{ display: "flex", alignItems: "center", gap: "0.65rem" }}>
+                          <ProductThumbnail item={item} size={38} />
+                          <div>
+                            <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
+                              <strong>{item.name}</strong>
+                              <span className="pm-badge pm-badge--neutral" style={{ fontSize: "0.68rem" }}>
+                                {item.brand || "Sin marca"}
+                              </span>
+                            </div>
+                            {item.vehicle_fitment && (
+                              <div style={{ fontSize: "0.75rem", color: "var(--pm-text-muted)" }}>
+                                {item.vehicle_fitment}
+                              </div>
+                            )}
+                            {(item.size_spec || item.color || item.specs) && (
+                              <div style={{ display: "flex", gap: "0.3rem", flexWrap: "wrap", marginTop: "0.2rem" }}>
+                                {item.size_spec && (
+                                  <span className="pm-badge pm-badge--info" style={{ fontSize: "0.68rem" }}>
+                                    Medida: {item.size_spec}
+                                  </span>
+                                )}
+                                {item.color && (
+                                  <span className="pm-badge pm-badge--neutral" style={{ fontSize: "0.68rem" }}>
+                                    Color: {item.color}
+                                  </span>
+                                )}
+                                {item.specs &&
+                                  Object.entries(item.specs).map(([k, v]) => (
+                                    <span key={k} className="pm-badge pm-badge--neutral" style={{ fontSize: "0.68rem" }}>
+                                      {k}: {v}
+                                    </span>
+                                  ))}
+                              </div>
+                            )}
                           </div>
-                        )}
+                        </div>
                       </td>
                       <td>
                         <span className="pm-badge pm-badge--neutral">
@@ -551,18 +623,25 @@ export function InventoryKardex({
                         </span>
                       </td>
                       <td className="tabular-nums">
-                        {item.item_type === "SERVICE" ? "—" : Number(item.physical_qty).toFixed(1)}
+                        {item.item_type === "SERVICE"
+                          ? "—"
+                          : `${Number(item.physical_qty).toFixed(1)} ${formatUnitLabel(item.unit_of_measure)}`}
                       </td>
                       <td className="tabular-nums">
                         {item.item_type === "SERVICE" ? "—" : Number(item.reserved_qty).toFixed(1)}
                       </td>
                       <td>
                         <span className={`pm-badge tabular-nums ${badgeClass}`}>
-                          {item.item_type === "SERVICE" ? "∞" : avail.toFixed(1)}
+                          {item.item_type === "SERVICE"
+                            ? "∞ Srv"
+                            : `${avail.toFixed(1)} ${formatUnitLabel(item.unit_of_measure)}`}
                         </span>
                       </td>
                       <td className="tabular-nums" style={{ fontWeight: 700 }}>
                         S/ {Number(item.sale_price).toFixed(2)}
+                        <span style={{ fontSize: "0.72rem", fontWeight: 500, color: "var(--pm-text-muted)" }}>
+                          {" "}/ {formatUnitLabel(item.unit_of_measure)}
+                        </span>
                       </td>
                       <td>
                         <div style={{ display: "flex", gap: "0.3rem", flexWrap: "nowrap" }}>
@@ -760,7 +839,9 @@ export function InventoryKardex({
                     <option value="NIU">NIU — Unidad</option>
                     <option value="GLL">GLL — Galón</option>
                     <option value="LTR">LTR — Litro</option>
-                    <option value="BX">BX — Caja / Kit</option>
+                    <option value="KIT">KIT — Kit</option>
+                    <option value="JGO">JGO — Juego</option>
+                    <option value="BX">BX — Caja</option>
                     <option value="ZZ">ZZ — Servicio</option>
                   </select>
                 </div>
@@ -819,6 +900,168 @@ export function InventoryKardex({
                   onChange={(e) => setVehicleFitment(e.target.value)}
                   placeholder="ej. Toyota Hilux 2KD / 1KD / Fortuner 2015-2024"
                 />
+              </div>
+
+              {/* Marca, Medida, Color e Imagen */}
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "0.65rem" }}>
+                <div className="pm-field">
+                  <label className="pm-label">Marca (opcional)</label>
+                  <input
+                    className="pm-input"
+                    value={brand}
+                    onChange={(e) => setBrand(e.target.value)}
+                    placeholder="ej. Toyota, Mobil, Sin marca"
+                  />
+                </div>
+                <div className="pm-field">
+                  <label className="pm-label">Tamaño / Medida (opcional)</label>
+                  <input
+                    className="pm-input"
+                    value={sizeSpec}
+                    onChange={(e) => setSizeSpec(e.target.value)}
+                    placeholder="ej. 102mm, 1 Galón, 275mm"
+                  />
+                </div>
+                <div className="pm-field">
+                  <label className="pm-label">Color (opcional)</label>
+                  <input
+                    className="pm-input"
+                    value={color}
+                    onChange={(e) => setColor(e.target.value)}
+                    placeholder="ej. Rojo, Ámbar, Negro"
+                  />
+                </div>
+              </div>
+
+              <div className="pm-field">
+                <label className="pm-label">
+                  Imagen del Producto (URL o subir archivo JPG/PNG/WebP — máx. 5 MB, optimizado automático a WebP)
+                </label>
+                <div style={{ display: "flex", gap: "0.55rem", alignItems: "center", flexWrap: "wrap" }}>
+                  <ProductThumbnail
+                    item={{ name: name || "Producto", item_type: itemType, image_url: imageUrl || undefined }}
+                    size={40}
+                  />
+                  <input
+                    className="pm-input"
+                    value={imageUrl.startsWith("data:image/") ? "(Imagen subida y optimizada en WebP)" : imageUrl}
+                    onChange={(e) => {
+                      setImageUrl(e.target.value);
+                      setImageStatus(null);
+                    }}
+                    placeholder="https://... o sube una foto desde tu PC"
+                    style={{ flex: "1 1 200px" }}
+                  />
+                  <label className="pm-btn pm-btn--ghost pm-btn--sm" style={{ cursor: "pointer", margin: 0 }}>
+                    Subir foto
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      style={{ display: "none" }}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (!file) return;
+                        try {
+                          const res = await optimizeProductImage(file);
+                          setImageUrl(res.dataUrl);
+                          setImageStatus({
+                            type: "ok",
+                            text: `Optimizado a WebP (${res.width}×${res.height}px): ${res.originalKb} KB → ${res.optimizedKb} KB`,
+                          });
+                        } catch (err) {
+                          setImageStatus({
+                            type: "error",
+                            text: err instanceof Error ? err.message : "Error al procesar la imagen.",
+                          });
+                        }
+                      }}
+                    />
+                  </label>
+                  {imageUrl && (
+                    <button
+                      type="button"
+                      className="pm-btn pm-btn--ghost pm-btn--sm"
+                      onClick={() => {
+                        setImageUrl("");
+                        setImageStatus(null);
+                      }}
+                    >
+                      Quitar
+                    </button>
+                  )}
+                </div>
+                {imageStatus && (
+                  <div
+                    className={`pm-badge ${imageStatus.type === "ok" ? "pm-badge--ok" : "pm-badge--error"}`}
+                    style={{ marginTop: "0.35rem", display: "inline-flex" }}
+                  >
+                    {imageStatus.text}
+                  </div>
+                )}
+              </div>
+
+              {/* Especificaciones técnicas dinámicas */}
+              <div
+                style={{
+                  padding: "0.7rem",
+                  borderRadius: "9px",
+                  border: "1px solid var(--pm-border-subtle)",
+                  background: "var(--pm-bg)",
+                  marginBottom: "0.85rem",
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.45rem" }}>
+                  <span className="pm-label" style={{ margin: 0 }}>
+                    Especificaciones Técnicas (opcional — ej. Viscosidad, Rosca, Material)
+                  </span>
+                  <button
+                    type="button"
+                    className="pm-btn pm-btn--ghost pm-btn--sm"
+                    onClick={() => setSpecRows((prev) => [...prev, { key: "", value: "" }])}
+                  >
+                    + Agregar Especificación
+                  </button>
+                </div>
+                {specRows.length === 0 ? (
+                  <div style={{ fontSize: "0.76rem", color: "var(--pm-text-muted)" }}>
+                    Sin especificaciones adicionales. Haz clic en &ldquo;+ Agregar Especificación&rdquo; si deseas detallar rosca, norma API, voltaje, etc.
+                  </div>
+                ) : (
+                  <div style={{ display: "grid", gap: "0.4rem" }}>
+                    {specRows.map((row, idx) => (
+                      <div key={idx} style={{ display: "grid", gridTemplateColumns: "1fr 1fr auto", gap: "0.4rem" }}>
+                        <input
+                          className="pm-input"
+                          placeholder="Atributo (ej. Viscosidad)"
+                          value={row.key}
+                          onChange={(e) =>
+                            setSpecRows((prev) =>
+                              prev.map((r, i) => (i === idx ? { ...r, key: e.target.value } : r))
+                            )
+                          }
+                        />
+                        <input
+                          className="pm-input"
+                          placeholder="Valor (ej. 15W40 CI-4)"
+                          value={row.value}
+                          onChange={(e) =>
+                            setSpecRows((prev) =>
+                              prev.map((r, i) => (i === idx ? { ...r, value: e.target.value } : r))
+                            )
+                          }
+                        />
+                        <button
+                          type="button"
+                          className="pm-btn pm-btn--ghost pm-btn--icon"
+                          onClick={() => setSpecRows((prev) => prev.filter((_, i) => i !== idx))}
+                        >
+                          <IconTrash size={14} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>

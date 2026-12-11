@@ -25,7 +25,9 @@ Sistema empresarial de alto rendimiento diseñado para **Paomar Motor's E.I.R.L.
 - **Concurrencia y SUNAT:** **Go** para workers asíncronos, cola de comprobantes electrónicos, firma XMLDSig y difusión de eventos en tiempo real (WebSockets/SSE).
 - **Base de Datos:** **PostgreSQL 16+** con aritmética exacta (`NUMERIC`), kardex inmutable (*append-only*), patrón *Transactional Outbox* y modelo preparado para multi-sucursal/multi-almacén (`branch_id`, `warehouse_id`).
 - **Flujo Operativo Mixto:** Consumibles y lubricantes a granel se descuentan por *Vale de Consumo* inmediato en bahía; repuestos mayores quedan *reservados* al aprobar la Orden de Trabajo (OT) y se descuentan definitivamente al liquidar/facturar (evitando doble descuento).
-- **Tributación SUNAT Perú:** Factura, Boleta, Notas de Crédito/Débito, GRE Remitente, Notas de Venta internas y soporte por ítem para **Gravado (18 %)** y **Exonerado de IGV (Ley de Amazonía - código 20)**.
+- **Tributación SUNAT Perú:** Factura, Boleta, Notas de Crédito (07) con retorno automático de stock al Kardex, GRE Remitente, Notas de Venta internas y soporte por ítem para **Gravado (18 %)** y **Exonerado de IGV (Ley de Amazonía - código 20)**.
+- **Módulos Integrados:** Mostrador POS (bloqueado si Caja está cerrada), Cotizaciones convertibles a POS/OT + WhatsApp, Clientes y Vehículos con descuentos automáticos por nivel, Cuentas por Cobrar, Caja & Arqueo, Órdenes de Taller (con Ticket de Ingreso 80mm/A4, vales y facturación única), Inventario & Kardex, Compras a Proveedores, Comprobantes SUNAT + Notas de Crédito, Reportes con exportación Excel/CSV y Usuarios y Permisos.
+- **UX de Búsqueda Eficiente:** Todos los selectores de clientes y productos usan buscadores interactivos en tiempo real (por nombre, DNI/RUC, SKU, OEM o placa), sin menús desplegables estáticos.
 - **Despliegue Dual:** Paridad completa entre **Docker Compose** (estándar) e instalación nativa en Ubuntu con **`systemd`** y reverse proxy TLS.
 
 ## Mapa de Skills de Antigravity (`.agent/skills/`)
