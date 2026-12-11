@@ -4,12 +4,27 @@ export interface OmniboxItem {
   oem_code: string | null;
   name: string;
   item_type: "PART" | "LUBRICANT_BULK" | "SERVICE";
+  workshop_dispatch_mode?: "RESERVE_ON_APPROVE" | "IMMEDIATE_VOUCHER";
+  vehicle_fitment?: string;
   shelf_location: string | null;
   sale_price: string;
   default_tax_affectation: "10" | "20" | "30";
   physical_qty: string;
   reserved_qty: string;
   available_qty: string;
+}
+
+export interface AuthUser {
+  user_id: string;
+  branch_id: string;
+  warehouse_id: string;
+  branch_name: string;
+  warehouse_name: string;
+  username: string;
+  full_name: string;
+  role_code: "ADMIN" | "CAJERO_POS" | "JEFE_TALLER" | "ALMACENERO" | string;
+  permissions: string[];
+  mode: "api" | "preview";
 }
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
@@ -50,7 +65,74 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     throw new Error(body.error ?? `HTTP ${res.status}`);
   }
 
+  if (res.status === 204) {
+    return undefined as T;
+  }
+
   return (await res.json()) as T;
+}
+
+export async function fetchCurrentSession(): Promise<AuthUser | null> {
+  try {
+    const data = await apiFetch<{
+      user_id: string;
+      branch_id: string;
+      username: string;
+      role_code: string;
+      permissions: string[];
+    }>("/auth/me");
+    return {
+      user_id: data.user_id,
+      branch_id: data.branch_id,
+      warehouse_id: "01940000-0000-7000-8000-000000000002",
+      branch_name: "Sede Principal — Paomar Motor's E.I.R.L.",
+      warehouse_name: "Almacén Central",
+      username: data.username,
+      full_name: data.username,
+      role_code: data.role_code,
+      permissions: data.permissions,
+      mode: "api",
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function loginWithApi(payload: {
+  username: string;
+  password: string;
+  branch_id: string;
+}): Promise<AuthUser> {
+  const data = await apiFetch<{
+    user_id: string;
+    branch_id: string;
+    username: string;
+    role_code: string;
+    permissions: string[];
+  }>("/auth/login", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  return {
+    user_id: data.user_id,
+    branch_id: data.branch_id,
+    warehouse_id: "01940000-0000-7000-8000-000000000002",
+    branch_name: "Sede Principal — Paomar Motor's E.I.R.L.",
+    warehouse_name: "Almacén Central",
+    username: data.username,
+    full_name: data.username,
+    role_code: data.role_code,
+    permissions: data.permissions,
+    mode: "api",
+  };
+}
+
+export async function logoutSession(): Promise<void> {
+  try {
+    await apiFetch<void>("/auth/logout", { method: "POST" });
+  } catch {
+    // Ignore when backend is offline in preview mode
+  }
 }
 
 export function searchOmnibox(

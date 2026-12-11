@@ -1,32 +1,84 @@
 :root {
+  /* Identidad Corporativa Paomar Motor's E.I.R.L. */
   --pm-primary-dark: #0f294a;
+  --pm-primary-dark-hover: #153761;
   --pm-primary-action: #1d5fa7;
+  --pm-primary-action-hover: #174e8a;
+  --pm-primary-soft: rgba(29, 95, 167, 0.12);
+  --pm-steel-700: #475569;
   --pm-steel-600: #64748b;
   --pm-steel-400: #94a3b8;
+  --pm-steel-200: #e2e8f0;
 
-  /* Light mode (Mostrador) */
+  /* Modo Claro — Mostrador */
   --pm-bg: #f8fafc;
   --pm-surface: #ffffff;
+  --pm-surface-alt: #f1f5f9;
   --pm-border: #cbd5e1;
+  --pm-border-subtle: #e2e8f0;
   --pm-text: #0f172a;
+  --pm-text-muted: #64748b;
 
-  /* Strict semantic status tokens */
+  /* Sidebar siempre corporativo azul marino industrial */
+  --pm-sidebar-bg: #0f294a;
+  --pm-sidebar-border: rgba(148, 163, 184, 0.18);
+  --pm-sidebar-text: #e2e8f0;
+  --pm-sidebar-muted: #94a3b8;
+  --pm-sidebar-active-bg: rgba(29, 95, 167, 0.35);
+
+  /* Semántica estricta (solo para estados) */
   --pm-status-ok: #10b981;
+  --pm-status-ok-soft: rgba(16, 185, 129, 0.14);
   --pm-status-warn: #f59e0b;
+  --pm-status-warn-soft: rgba(245, 158, 11, 0.15);
   --pm-status-error: #ef4444;
+  --pm-status-error-soft: rgba(239, 68, 68, 0.14);
+
+  /* Elevación y radios */
+  --pm-shadow-sm: 0 1px 2px rgba(15, 41, 74, 0.06);
+  --pm-shadow-md: 0 8px 24px rgba(15, 41, 74, 0.09);
+  --pm-shadow-lg: 0 20px 50px rgba(11, 19, 32, 0.28);
+  --pm-radius-sm: 6px;
+  --pm-radius-md: 10px;
+  --pm-radius-lg: 14px;
 }
 
 [data-theme="dark"] {
-  /* High-Contrast Dark mode (Taller) */
+  /* Modo Oscuro de Alto Contraste — Taller */
   --pm-bg: #0b1320;
   --pm-surface: #131f33;
-  --pm-border: #334155;
+  --pm-surface-alt: #1a2942;
+  --pm-border: #2c3f5e;
+  --pm-border-subtle: #1e2f4a;
   --pm-text: #f8fafc;
+  --pm-text-muted: #94a3b8;
+  --pm-primary-soft: rgba(29, 95, 167, 0.28);
+  --pm-sidebar-bg: #08101c;
+  --pm-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --pm-shadow-md: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
 }
 
 body {
-  margin: 0;
-  font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
   background-color: var(--pm-bg);
   color: var(--pm-text);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }

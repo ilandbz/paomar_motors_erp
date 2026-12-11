@@ -1,21 +1,33 @@
 import { useEffect, useState } from "react";
 import { OmniboxItem, searchOmnibox } from "../api/client";
+import { IconSearch } from "./Icons";
 
 interface OmniboxProps {
   branchId: string;
   warehouseId: string;
+  localCatalog: OmniboxItem[];
   open: boolean;
   onClose: () => void;
+  onSelectForPos: (item: OmniboxItem) => void;
 }
 
-export function Omnibox({ branchId, warehouseId, open, onClose }: OmniboxProps) {
+export function Omnibox({
+  branchId,
+  warehouseId,
+  localCatalog,
+  open,
+  onClose,
+  onSelectForPos,
+}: OmniboxProps) {
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<OmniboxItem[]>([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (!open || query.trim().length < 2) {
-      setItems([]);
+    if (!open) return;
+    const clean = query.trim();
+    if (clean.length < 2) {
+      setItems(localCatalog.slice(0, 6));
       return;
     }
 
@@ -23,11 +35,21 @@ export function Omnibox({ branchId, warehouseId, open, onClose }: OmniboxProps) 
     const timer = window.setTimeout(async () => {
       setLoading(true);
       try {
-        const results = await searchOmnibox(branchId, warehouseId, query, controller.signal);
+        const results = await searchOmnibox(branchId, warehouseId, clean, controller.signal);
         setItems(results);
       } catch {
         if (!controller.signal.aborted) {
-          setItems([]);
+          const q = clean.toLowerCase();
+          setItems(
+            localCatalog.filter(
+              (item) =>
+                item.name.toLowerCase().includes(q) ||
+                item.sku.toLowerCase().includes(q) ||
+                (item.oem_code ?? "").toLowerCase().includes(q) ||
+                (item.shelf_location ?? "").toLowerCase().includes(q) ||
+                (item.vehicle_fitment ?? "").toLowerCase().includes(q)
+            )
+          );
         }
       } finally {
         if (!controller.signal.aborted) {
@@ -40,7 +62,7 @@ export function Omnibox({ branchId, warehouseId, open, onClose }: OmniboxProps) 
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [branchId, warehouseId, open, query]);
+  }, [branchId, warehouseId, localCatalog, open, query]);
 
   if (!open) return null;
 
@@ -49,57 +71,36 @@ export function Omnibox({ branchId, warehouseId, open, onClose }: OmniboxProps) 
       role="dialog"
       aria-modal="true"
       aria-label="Buscador global de inventario"
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(11, 19, 32, 0.65)",
-        display: "flex",
-        justifyContent: "center",
-        alignItems: "flex-start",
-        paddingTop: "10vh",
-        zIndex: 50,
-      }}
+      className="pm-modal-backdrop"
       onClick={onClose}
     >
-      <div
-        style={{
-          width: "min(680px, 92vw)",
-          background: "var(--pm-surface)",
-          border: "1px solid var(--pm-border)",
-          borderRadius: "10px",
-          padding: "1rem",
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <input
-          autoFocus
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Buscar por SKU, OEM, aplicación vehicular (ej. Hilux 2KD), viscosidad (15W40) o anaquel..."
-          style={{
-            width: "100%",
-            padding: "0.75rem",
-            borderRadius: "6px",
-            border: "1px solid var(--pm-border)",
-            background: "var(--pm-bg)",
-            color: "var(--pm-text)",
-            boxSizing: "border-box",
-          }}
-        />
-        <div style={{ marginTop: "0.75rem", maxHeight: "340px", overflowY: "auto" }}>
-          {loading && <p style={{ color: "var(--pm-steel-600)" }}>Buscando...</p>}
-          {!loading && query.trim().length >= 2 && items.length === 0 && (
-            <p style={{ color: "var(--pm-steel-600)" }}>Sin resultados.</p>
+      <div className="pm-modal" onClick={(e) => e.stopPropagation()}>
+        <div style={{ display: "flex", alignItems: "center", gap: "0.55rem", marginBottom: "0.85rem" }}>
+          <IconSearch size={18} />
+          <input
+            autoFocus
+            type="search"
+            className="pm-input"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Buscar SKU, OEM (15600-41010), aplicación (Hilux 2KD, Navara YD25), viscosidad (15W40) o anaquel..."
+          />
+          <button type="button" className="pm-btn pm-btn--ghost pm-btn--sm" onClick={onClose}>
+            ESC
+          </button>
+        </div>
+
+        <div style={{ maxHeight: "380px", overflowY: "auto" }}>
+          {loading && <p style={{ color: "var(--pm-text-muted)" }}>Buscando en inventario...</p>}
+          {!loading && items.length === 0 && (
+            <p style={{ color: "var(--pm-text-muted)" }}>
+              Sin coincidencias para &ldquo;{query}&rdquo;.
+            </p>
           )}
           {items.map((item) => {
             const avail = Number(item.available_qty);
-            const badgeColor =
-              avail <= 0
-                ? "var(--pm-status-error)"
-                : avail <= 3
-                  ? "var(--pm-status-warn)"
-                  : "var(--pm-status-ok)";
+            const badgeClass =
+              avail <= 0 ? "pm-badge--error" : avail <= 3 ? "pm-badge--warn" : "pm-badge--ok";
 
             return (
               <div
@@ -108,24 +109,38 @@ export function Omnibox({ branchId, warehouseId, open, onClose }: OmniboxProps) 
                   display: "flex",
                   justifyContent: "space-between",
                   alignItems: "center",
-                  padding: "0.6rem 0.5rem",
-                  borderBottom: "1px solid var(--pm-border)",
+                  gap: "0.75rem",
+                  padding: "0.7rem 0.6rem",
+                  borderBottom: "1px solid var(--pm-border-subtle)",
                 }}
               >
                 <div>
-                  <strong>{item.name}</strong>
-                  <div style={{ fontSize: "0.85rem", color: "var(--pm-steel-600)" }}>
-                    SKU: {item.sku} {item.oem_code ? `| OEM: ${item.oem_code}` : ""}{" "}
-                    {item.shelf_location ? `| Anaquel: ${item.shelf_location}` : ""}
+                  <strong style={{ fontSize: "0.9rem" }}>{item.name}</strong>
+                  <div style={{ fontSize: "0.78rem", color: "var(--pm-text-muted)" }}>
+                    SKU: {item.sku} {item.oem_code ? `· OEM: ${item.oem_code}` : ""}{" "}
+                    {item.shelf_location ? `· Anaquel: ${item.shelf_location}` : ""}
                   </div>
                 </div>
-                <div style={{ textAlign: "right", fontSize: "0.85rem" }}>
-                  <span style={{ color: badgeColor, fontWeight: 600 }}>
-                    Disp: {item.available_qty}
-                  </span>
-                  <div style={{ color: "var(--pm-steel-600)" }}>
-                    Reserv: {item.reserved_qty} | S/ {item.sale_price}
+                <div style={{ display: "flex", alignItems: "center", gap: "0.65rem" }}>
+                  <div style={{ textAlign: "right", fontSize: "0.78rem" }}>
+                    <span className={`pm-badge tabular-nums ${badgeClass}`}>
+                      Disp: {item.item_type === "SERVICE" ? "∞" : avail.toFixed(0)}
+                    </span>
+                    <div className="tabular-nums" style={{ color: "var(--pm-text-muted)", marginTop: "0.2rem" }}>
+                      Res: {Number(item.reserved_qty).toFixed(0)} · S/ {Number(item.sale_price).toFixed(2)}
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    className="pm-btn pm-btn--primary pm-btn--sm"
+                    disabled={item.item_type !== "SERVICE" && avail <= 0}
+                    onClick={() => {
+                      onSelectForPos(item);
+                      onClose();
+                    }}
+                  >
+                    + POS
+                  </button>
                 </div>
               </div>
             );

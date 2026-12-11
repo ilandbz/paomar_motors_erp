@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { apiFetch, OmniboxItem } from "../api/client";
+import { SunatDocument } from "../data/demoData";
+import { IconPlus, IconTrash } from "./Icons";
 
-interface PosLine {
+export interface PosLine {
   item: OmniboxItem;
   qty: number;
   taxAffectation: "10" | "20" | "30";
@@ -10,6 +12,10 @@ interface PosLine {
 interface PosCheckoutProps {
   branchId: string;
   warehouseId: string;
+  catalog: OmniboxItem[];
+  lines: PosLine[];
+  onChangeLines: (next: PosLine[]) => void;
+  onSaleRecorded: (doc: SunatDocument, soldLines: PosLine[]) => void;
 }
 
 const TAX_ENUM_MAP: Record<"10" | "20" | "30", string> = {
@@ -18,24 +24,68 @@ const TAX_ENUM_MAP: Record<"10" | "20" | "30", string> = {
   "30": "Inafecto30",
 };
 
-export function PosCheckout({ branchId, warehouseId }: PosCheckoutProps) {
+export function PosCheckout({
+  branchId,
+  warehouseId,
+  catalog,
+  lines,
+  onChangeLines,
+  onSaleRecorded,
+}: PosCheckoutProps) {
   const [customerDoc, setCustomerDoc] = useState("00000000");
   const [customerName, setCustomerName] = useState("CLIENTES VARIOS");
   const [documentType, setDocumentType] = useState<"03" | "01" | "NV">("03");
-  const [lines, setLines] = useState<PosLine[]>([]);
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [filterText, setFilterText] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState<"ALL" | "PART" | "LUBRICANT_BULK" | "SERVICE">("ALL");
+  const [statusMsg, setStatusMsg] = useState<{ type: "ok" | "warn" | "error"; text: string } | null>(
+    null
+  );
   const [submitting, setSubmitting] = useState(false);
 
-  const addDemoItem = (item: OmniboxItem) => {
-    setLines((prev) => {
-      const existing = prev.find((l) => l.item.catalog_item_id === item.catalog_item_id);
-      if (existing) {
-        return prev.map((l) =>
+  const filteredCatalog = catalog.filter((item) => {
+    if (categoryFilter !== "ALL" && item.item_type !== categoryFilter) return false;
+    const q = filterText.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      item.name.toLowerCase().includes(q) ||
+      item.sku.toLowerCase().includes(q) ||
+      (item.oem_code ?? "").toLowerCase().includes(q) ||
+      (item.vehicle_fitment ?? "").toLowerCase().includes(q)
+    );
+  });
+
+  const addItem = (item: OmniboxItem) => {
+    const existing = lines.find((l) => l.item.catalog_item_id === item.catalog_item_id);
+    if (existing) {
+      onChangeLines(
+        lines.map((l) =>
           l.item.catalog_item_id === item.catalog_item_id ? { ...l, qty: l.qty + 1 } : l
-        );
-      }
-      return [...prev, { item, qty: 1, taxAffectation: item.default_tax_affectation }];
-    });
+        )
+      );
+      return;
+    }
+    onChangeLines([...lines, { item, qty: 1, taxAffectation: item.default_tax_affectation }]);
+  };
+
+  const updateQty = (catalogItemId: string, delta: number) => {
+    const updated = lines
+      .map((l) =>
+        l.item.catalog_item_id === catalogItemId ? { ...l, qty: l.qty + delta } : l
+      )
+      .filter((l) => l.qty > 0);
+    onChangeLines(updated);
+  };
+
+  const updateTax = (catalogItemId: string, taxAffectation: "10" | "20" | "30") => {
+    onChangeLines(
+      lines.map((l) =>
+        l.item.catalog_item_id === catalogItemId ? { ...l, taxAffectation } : l
+      )
+    );
+  };
+
+  const removeLine = (catalogItemId: string) => {
+    onChangeLines(lines.filter((l) => l.item.catalog_item_id !== catalogItemId));
   };
 
   const totals = lines.reduce(
@@ -43,18 +93,60 @@ export function PosCheckout({ branchId, warehouseId }: PosCheckoutProps) {
       const base = line.qty * Number(line.item.sale_price);
       const igv = line.taxAffectation === "10" ? base * 0.18 : 0;
       return {
+        gravado: acc.gravado + (line.taxAffectation === "10" ? base : 0),
+        exonerado: acc.exonerado + (line.taxAffectation === "20" ? base : 0),
         base: acc.base + base,
         igv: acc.igv + igv,
         total: acc.total + base + igv,
       };
     },
-    { base: 0, igv: 0, total: 0 }
+    { gravado: 0, exonerado: 0, base: 0, igv: 0, total: 0 }
   );
 
   const handleCheckout = async () => {
     if (lines.length === 0) return;
+
+    if (documentType === "01" && customerDoc.trim().length !== 11) {
+      setStatusMsg({
+        type: "error",
+        text: "Para Factura Electrónica (01) el RUC del cliente debe tener 11 dígitos.",
+      });
+      return;
+    }
+
     setSubmitting(true);
     setStatusMsg(null);
+    const series = documentType === "01" ? "F001" : documentType === "03" ? "B001" : "NV01";
+    const correlative = Math.floor(Date.now() / 1000) % 100000;
+    const seriesNumber = `${series}-${String(correlative).padStart(6, "0")}`;
+
+    const taxSummary: SunatDocument["taxSummary"] =
+      totals.gravado > 0 && totals.exonerado > 0
+        ? "Mixto (10 + 20)"
+        : totals.exonerado > 0
+          ? "Exonerado Amazonía (20)"
+          : "Gravado (10)";
+
+    const newDoc: SunatDocument = {
+      id: `doc-${Date.now()}`,
+      issuedAt: "Ahora",
+      documentType,
+      seriesNumber,
+      customerDoc,
+      customerName: customerName.trim() || "CLIENTES VARIOS",
+      subtotal: Number(totals.base.toFixed(2)),
+      igv: Number(totals.igv.toFixed(2)),
+      total: Number(totals.total.toFixed(2)),
+      taxSummary,
+      sunatStatus: documentType === "NV" ? "ACCEPTED" : "QUEUED_OUTBOX",
+      lines: lines.map((l) => ({
+        name: l.item.name,
+        qty: l.qty,
+        unitPrice: Number(l.item.sale_price),
+        taxAffectation: l.taxAffectation,
+      })),
+    };
+
     try {
       const res = await apiFetch<{ sale_id: string; grand_total: string }>("/sales/pos", {
         method: "POST",
@@ -65,8 +157,8 @@ export function PosCheckout({ branchId, warehouseId }: PosCheckoutProps) {
           customer_doc_number: customerDoc,
           customer_name: customerName,
           document_type: documentType,
-          series: documentType === "01" ? "F001" : documentType === "03" ? "B001" : "NV01",
-          correlative: Math.floor(Date.now() / 1000) % 100000,
+          series,
+          correlative,
           idempotency_key: crypto.randomUUID(),
           lines: lines.map((l) => ({
             catalog_item_id: l.item.catalog_item_id,
@@ -78,154 +170,343 @@ export function PosCheckout({ branchId, warehouseId }: PosCheckoutProps) {
           })),
         }),
       });
-      setStatusMsg(`Venta registrada (${res.sale_id}) — Total S/ ${res.grand_total}`);
-      setLines([]);
-    } catch (err) {
-      setStatusMsg(`Error: ${err instanceof Error ? err.message : "No se pudo emitir"}`);
+      onSaleRecorded(newDoc, lines);
+      onChangeLines([]);
+      setStatusMsg({
+        type: "ok",
+        text: `Comprobante ${seriesNumber} registrado en API Rust (${res.sale_id}) — Total S/ ${res.grand_total}`,
+      });
+    } catch {
+      // Registro en estado local en modo vista previa si el backend Rust no está corriendo
+      onSaleRecorded(newDoc, lines);
+      onChangeLines([]);
+      setStatusMsg({
+        type: "warn",
+        text: `Comprobante ${seriesNumber} emitido en vista previa (Kardex y SUNAT actualizados localmente — S/ ${newDoc.total.toFixed(2)}).`,
+      });
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <section
-      aria-label="Punto de Venta Mostrador POS"
-      style={{
-        marginTop: "1.5rem",
-        background: "var(--pm-surface)",
-        border: "1px solid var(--pm-border)",
-        borderRadius: "10px",
-        padding: "1rem",
-      }}
-    >
-      <h2 style={{ margin: "0 0 0.75rem 0", fontSize: "1.1rem" }}>Mostrador POS</h2>
-
-      <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginBottom: "0.75rem" }}>
-        <select
-          value={documentType}
-          onChange={(e) => setDocumentType(e.target.value as "03" | "01" | "NV")}
-          style={{ padding: "0.45rem", borderRadius: "6px", border: "1px solid var(--pm-border)" }}
-        >
-          <option value="03">Boleta Electrónica (03)</option>
-          <option value="01">Factura Electrónica (01)</option>
-          <option value="NV">Nota de Venta Interna (NV)</option>
-        </select>
-        <input
-          value={customerDoc}
-          onChange={(e) => setCustomerDoc(e.target.value)}
-          placeholder="DNI / RUC"
-          style={{ padding: "0.45rem", borderRadius: "6px", border: "1px solid var(--pm-border)" }}
-        />
-        <input
-          value={customerName}
-          onChange={(e) => setCustomerName(e.target.value)}
-          placeholder="Nombre / Razón Social"
-          style={{
-            flex: 1,
-            minWidth: "200px",
-            padding: "0.45rem",
-            borderRadius: "6px",
-            border: "1px solid var(--pm-border)",
-          }}
-        />
-      </div>
-
-      <div style={{ display: "flex", gap: "0.5rem", marginBottom: "0.75rem", flexWrap: "wrap" }}>
-        <button
-          type="button"
-          onClick={() =>
-            addDemoItem({
-              catalog_item_id: "01940000-0000-7000-8000-000000000401",
-              sku: "REP-HILUX-001",
-              oem_code: "15600-41010",
-              name: "Filtro de Aceite Toyota Hilux 2KD/1KD Original",
-              item_type: "PART",
-              shelf_location: "A-01-03",
-              sale_price: "45.00",
-              default_tax_affectation: "10",
-              physical_qty: "25.000",
-              reserved_qty: "0.000",
-              available_qty: "25.000",
-            })
-          }
-          style={{ padding: "0.4rem 0.7rem", cursor: "pointer" }}
-        >
-          + Filtro Hilux (Gravado 10)
-        </button>
-        <button
-          type="button"
-          onClick={() =>
-            addDemoItem({
-              catalog_item_id: "01940000-0000-7000-8000-000000000402",
-              sku: "LUB-15W40-GL",
-              oem_code: null,
-              name: "Aceite Diésel 15W40 CI-4 a Granel (Galón)",
-              item_type: "LUBRICANT_BULK",
-              shelf_location: "CIL-02",
-              sale_price: "78.00",
-              default_tax_affectation: "20",
-              physical_qty: "55.000",
-              reserved_qty: "0.000",
-              available_qty: "55.000",
-            })
-          }
-          style={{ padding: "0.4rem 0.7rem", cursor: "pointer" }}
-        >
-          + Aceite 15W40 (Amazonía 20)
-        </button>
-      </div>
-
-      {lines.length > 0 && (
-        <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: "0.75rem" }}>
-          <thead>
-            <tr style={{ textAlign: "left", borderBottom: "1px solid var(--pm-border)" }}>
-              <th>Ítem</th>
-              <th>Cant.</th>
-              <th>IGV</th>
-              <th>P. Unit</th>
-            </tr>
-          </thead>
-          <tbody>
-            {lines.map((l) => (
-              <tr key={l.item.catalog_item_id} style={{ borderBottom: "1px solid var(--pm-border)" }}>
-                <td>{l.item.name}</td>
-                <td>{l.qty}</td>
-                <td>{l.taxAffectation === "10" ? "Gravado (18%)" : "Exonerado Amazonía (0%)"}</td>
-                <td>S/ {l.item.sale_price}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div>
-          <strong>Subtotal:</strong> S/ {totals.base.toFixed(2)} | <strong>IGV:</strong> S/{" "}
-          {totals.igv.toFixed(2)} | <strong>Total:</strong> S/ {totals.total.toFixed(2)}
+    <section aria-label="Punto de Venta Mostrador POS" className="pm-pos-grid">
+      {/* Columna izquierda: Catálogo rápido */}
+      <div className="pm-card">
+        <div className="pm-card__header">
+          <div>
+            <h2 className="pm-card__title">Catálogo Rápido de Mostrador</h2>
+            <p className="pm-card__subtitle">
+              Haz clic en un repuesto o lubricante para agregarlo al ticket (solo stock disponible)
+            </p>
+          </div>
+          <span className="pm-badge pm-badge--brand">Almacén Central</span>
         </div>
+
+        <div style={{ display: "flex", gap: "0.55rem", flexWrap: "wrap", marginBottom: "0.9rem" }}>
+          <input
+            type="search"
+            className="pm-input"
+            style={{ flex: 1, minWidth: "200px" }}
+            value={filterText}
+            onChange={(e) => setFilterText(e.target.value)}
+            placeholder="Buscar SKU, OEM, Hilux 2KD, 15W40..."
+          />
+          <select
+            className="pm-select"
+            style={{ width: "auto" }}
+            value={categoryFilter}
+            onChange={(e) =>
+              setCategoryFilter(e.target.value as "ALL" | "PART" | "LUBRICANT_BULK" | "SERVICE")
+            }
+          >
+            <option value="ALL">Todos</option>
+            <option value="PART">Repuestos</option>
+            <option value="LUBRICANT_BULK">Lubricantes</option>
+            <option value="SERVICE">Servicios</option>
+          </select>
+        </div>
+
+        <div className="pm-catalog-grid">
+          {filteredCatalog.map((item) => {
+            const avail = Number(item.available_qty);
+            const outOfStock = item.item_type !== "SERVICE" && avail <= 0;
+            const stockBadgeClass =
+              outOfStock ? "pm-badge--error" : avail <= 3 ? "pm-badge--warn" : "pm-badge--ok";
+
+            return (
+              <article key={item.catalog_item_id} className="pm-product-card">
+                <div className="pm-product-card__meta">
+                  <span className="tabular-nums">{item.sku}</span>
+                  <span className={`pm-badge tabular-nums ${stockBadgeClass}`}>
+                    {item.item_type === "SERVICE" ? "Servicio" : `Disp: ${avail.toFixed(0)}`}
+                  </span>
+                </div>
+
+                <div className="pm-product-card__name">{item.name}</div>
+
+                <div style={{ fontSize: "0.75rem", color: "var(--pm-text-muted)" }}>
+                  {item.oem_code ? `OEM: ${item.oem_code} · ` : ""}
+                  Anaquel: {item.shelf_location ?? "—"}
+                  {Number(item.reserved_qty) > 0 && ` · Res OT: ${Number(item.reserved_qty).toFixed(0)}`}
+                </div>
+
+                <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
+                  <span className="pm-badge pm-badge--neutral">
+                    {item.default_tax_affectation === "20" ? "Amazonía (20)" : "Gravado (10)"}
+                  </span>
+                </div>
+
+                <div className="pm-product-card__footer">
+                  <strong className="tabular-nums" style={{ fontSize: "1rem" }}>
+                    S/ {Number(item.sale_price).toFixed(2)}
+                  </strong>
+                  <button
+                    type="button"
+                    className="pm-btn pm-btn--primary pm-btn--sm"
+                    disabled={outOfStock}
+                    onClick={() => addItem(item)}
+                  >
+                    <IconPlus size={14} /> Agregar
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Columna derecha: Emisión y carrito */}
+      <div className="pm-card" style={{ position: "sticky", top: "4.6rem" }}>
+        <div className="pm-card__header" style={{ marginBottom: "0.8rem" }}>
+          <div>
+            <h2 className="pm-card__title">Emisión de Comprobante POS</h2>
+            <p className="pm-card__subtitle">SUNAT UBL 2.1 · Afectación IGV por ítem</p>
+          </div>
+          <span className="pm-badge pm-badge--neutral tabular-nums">{lines.length} ítem(s)</span>
+        </div>
+
+        <div className="pm-field">
+          <label className="pm-label">Tipo de Comprobante</label>
+          <select
+            className="pm-select"
+            value={documentType}
+            onChange={(e) => setDocumentType(e.target.value as "03" | "01" | "NV")}
+          >
+            <option value="03">Boleta Electrónica (03) — Serie B001</option>
+            <option value="01">Factura Electrónica (01) — Serie F001</option>
+            <option value="NV">Nota de Venta Interna (NV) — Serie NV01</option>
+          </select>
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "130px 1fr", gap: "0.55rem" }}>
+          <div className="pm-field">
+            <label className="pm-label">{documentType === "01" ? "RUC (11)" : "DNI / Doc"}</label>
+            <input
+              className="pm-input tabular-nums"
+              value={customerDoc}
+              onChange={(e) => setCustomerDoc(e.target.value)}
+              placeholder={documentType === "01" ? "20XXXXXXXXX" : "00000000"}
+            />
+          </div>
+          <div className="pm-field">
+            <label className="pm-label">Cliente / Razón Social</label>
+            <input
+              className="pm-input"
+              value={customerName}
+              onChange={(e) => setCustomerName(e.target.value)}
+              placeholder="Nombre o Razón Social"
+            />
+          </div>
+        </div>
+
+        <div
+          style={{
+            border: "1px solid var(--pm-border)",
+            borderRadius: "10px",
+            padding: "0.65rem",
+            background: "var(--pm-bg)",
+            minHeight: "170px",
+            maxHeight: "300px",
+            overflowY: "auto",
+            marginBottom: "0.9rem",
+          }}
+        >
+          {lines.length === 0 ? (
+            <div
+              style={{
+                textAlign: "center",
+                padding: "2.2rem 1rem",
+                color: "var(--pm-text-muted)",
+                fontSize: "0.86rem",
+              }}
+            >
+              Aún no agregaste productos. Selecciona ítems del catálogo o usa el Omnibox{" "}
+              <strong>Ctrl + K</strong>.
+            </div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
+              {lines.map((l) => (
+                <div
+                  key={l.item.catalog_item_id}
+                  style={{
+                    background: "var(--pm-surface)",
+                    border: "1px solid var(--pm-border-subtle)",
+                    borderRadius: "8px",
+                    padding: "0.6rem",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "flex-start",
+                      gap: "0.5rem",
+                    }}
+                  >
+                    <strong style={{ fontSize: "0.84rem" }}>{l.item.name}</strong>
+                    <button
+                      type="button"
+                      className="pm-btn pm-btn--ghost pm-btn--icon"
+                      onClick={() => removeLine(l.item.catalog_item_id)}
+                      title="Quitar ítem"
+                    >
+                      <IconTrash size={14} />
+                    </button>
+                  </div>
+
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: "0.5rem",
+                      marginTop: "0.45rem",
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.3rem" }}>
+                      <button
+                        type="button"
+                        className="pm-btn pm-btn--ghost pm-btn--sm"
+                        onClick={() => updateQty(l.item.catalog_item_id, -1)}
+                      >
+                        −
+                      </button>
+                      <span
+                        className="tabular-nums"
+                        style={{ minWidth: "24px", textAlign: "center", fontWeight: 700 }}
+                      >
+                        {l.qty}
+                      </span>
+                      <button
+                        type="button"
+                        className="pm-btn pm-btn--ghost pm-btn--sm"
+                        onClick={() => updateQty(l.item.catalog_item_id, 1)}
+                      >
+                        +
+                      </button>
+                    </div>
+
+                    <select
+                      className="pm-select"
+                      style={{ width: "auto", padding: "0.28rem 0.45rem", fontSize: "0.75rem" }}
+                      value={l.taxAffectation}
+                      onChange={(e) =>
+                        updateTax(
+                          l.item.catalog_item_id,
+                          e.target.value as "10" | "20" | "30"
+                        )
+                      }
+                    >
+                      <option value="10">Gravado 18% (10)</option>
+                      <option value="20">Amazonía 0% (20)</option>
+                      <option value="30">Inafecto 0% (30)</option>
+                    </select>
+
+                    <strong className="tabular-nums" style={{ fontSize: "0.88rem" }}>
+                      S/ {(l.qty * Number(l.item.sale_price)).toFixed(2)}
+                    </strong>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div
+          style={{
+            display: "grid",
+            gap: "0.32rem",
+            padding: "0.75rem",
+            borderRadius: "10px",
+            background: "var(--pm-surface-alt)",
+            marginBottom: "0.85rem",
+            fontSize: "0.86rem",
+          }}
+        >
+          <div style={{ display: "flex", justifyContent: "space-between" }}>
+            <span style={{ color: "var(--pm-text-muted)" }}>Op. Gravada (10)</span>
+            <span className="tabular-nums">S/ {totals.gravado.toFixed(2)}</span>
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between" }}>
+            <span style={{ color: "var(--pm-text-muted)" }}>Op. Exonerada Amazonía (20)</span>
+            <span className="tabular-nums">S/ {totals.exonerado.toFixed(2)}</span>
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between" }}>
+            <span style={{ color: "var(--pm-text-muted)" }}>IGV (18%)</span>
+            <span className="tabular-nums">S/ {totals.igv.toFixed(2)}</span>
+          </div>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              paddingTop: "0.45rem",
+              marginTop: "0.25rem",
+              borderTop: "1px solid var(--pm-border)",
+              fontSize: "1.08rem",
+              fontWeight: 800,
+            }}
+          >
+            <span>TOTAL A PAGAR</span>
+            <span className="tabular-nums">S/ {totals.total.toFixed(2)}</span>
+          </div>
+        </div>
+
         <button
           type="button"
+          className="pm-btn pm-btn--primary"
           disabled={submitting || lines.length === 0}
           onClick={handleCheckout}
-          style={{
-            background: "var(--pm-primary-action)",
-            color: "#ffffff",
-            border: "none",
-            borderRadius: "6px",
-            padding: "0.55rem 1.1rem",
-            cursor: lines.length === 0 ? "not-allowed" : "pointer",
-            opacity: lines.length === 0 ? 0.6 : 1,
-          }}
+          style={{ width: "100%", padding: "0.75rem" }}
         >
-          {submitting ? "Emitiendo..." : "Emitir Comprobante"}
+          {submitting
+            ? "Emitiendo comprobante..."
+            : `Emitir ${documentType === "01" ? "Factura" : documentType === "03" ? "Boleta" : "Nota de Venta"} · S/ ${totals.total.toFixed(2)}`}
         </button>
-      </div>
 
-      {statusMsg && (
-        <p style={{ marginTop: "0.75rem", fontSize: "0.9rem", color: "var(--pm-primary-action)" }}>
-          {statusMsg}
-        </p>
-      )}
+        {statusMsg && (
+          <div
+            className={`pm-badge ${
+              statusMsg.type === "ok"
+                ? "pm-badge--ok"
+                : statusMsg.type === "warn"
+                  ? "pm-badge--warn"
+                  : "pm-badge--error"
+            }`}
+            style={{
+              marginTop: "0.75rem",
+              display: "flex",
+              width: "100%",
+              borderRadius: "8px",
+              padding: "0.55rem 0.7rem",
+              whiteSpace: "normal",
+            }}
+          >
+            {statusMsg.text}
+          </div>
+        )}
+      </div>
     </section>
   );
 }
