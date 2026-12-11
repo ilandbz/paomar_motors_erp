@@ -1,9 +1,11 @@
 import { FormEvent, useState } from "react";
-import { AuthUser, loginWithApi } from "../api/client";
+import { AuthUser, loginWithApi, ManagedUser } from "../api/client";
+import { ROLE_CATALOG } from "../data/demoData";
 import { IconMoon, IconShield, IconSun } from "./Icons";
 
 interface LoginScreenProps {
   theme: "light" | "dark";
+  managedUsers: ManagedUser[];
   onToggleTheme: () => void;
   onAuthenticated: (user: AuthUser) => void;
 }
@@ -24,51 +26,63 @@ const PREVIEW_ROLES: Array<{
   fullName: string;
   roleCode: AuthUser["role_code"];
   subtitle: string;
-  permissions: string[];
+  mustChangePassword?: boolean;
 }> = [
+  {
+    label: "Super Usuario",
+    username: "superadmin.paomar",
+    fullName: "Gerencia General Paomar",
+    roleCode: "SUPER_ADMIN",
+    subtitle: "Control total + Admins",
+  },
   {
     label: "Administrador",
     username: "admin.paomar",
     fullName: "Paomar Administración",
     roleCode: "ADMIN",
-    subtitle: "Control total + SUNAT",
-    permissions: [
-      "inventory.read",
-      "pos.sell",
-      "workshop.voucher.issue",
-      "workshop.order.settle",
-      "audit.read",
-    ],
+    subtitle: "Usuarios + SUNAT",
   },
   {
     label: "Cajero POS",
     username: "caja.mostrador",
-    fullName: "Mostrador POS 01",
+    fullName: "María López Torres",
     roleCode: "CAJERO_POS",
     subtitle: "Ventas y Facturación",
-    permissions: ["inventory.read", "pos.sell"],
   },
   {
     label: "Jefe de Taller",
     username: "jefe.taller",
-    fullName: "Jefe de Bahía Diésel",
+    fullName: "Carlos Mendoza Ruiz",
     roleCode: "JEFE_TALLER",
     subtitle: "OT, Reservas y Cierre",
-    permissions: ["inventory.read", "workshop.order.settle"],
   },
   {
     label: "Almacenero",
     username: "almacen.central",
-    fullName: "Control de Anaquel",
+    fullName: "Jorge Quispe Vargas",
     roleCode: "ALMACENERO",
-    subtitle: "Vales de Consumo",
-    permissions: ["inventory.read", "workshop.voucher.issue"],
+    subtitle: "Vales (Clave temporal)",
+    mustChangePassword: true,
   },
 ];
 
-export function LoginScreen({ theme, onToggleTheme, onAuthenticated }: LoginScreenProps) {
+function permissionsForRole(roleCode: string): string[] {
+  return (
+    ROLE_CATALOG.find((r) => r.code === roleCode)?.permissions ?? [
+      "inventory.read",
+      "auth.change_own_password",
+    ]
+  );
+}
+
+export function LoginScreen({
+  theme,
+  managedUsers,
+  onToggleTheme,
+  onAuthenticated,
+}: LoginScreenProps) {
   const [branchId, setBranchId] = useState(BRANCH_OPTIONS[0].id);
-  const [username, setUsername] = useState("admin.paomar");
+  const [username, setUsername] = useState("superadmin.paomar");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -81,7 +95,7 @@ export function LoginScreen({ theme, onToggleTheme, onAuthenticated }: LoginScre
     e.preventDefault();
     setErrorMsg(null);
 
-    const cleanUser = username.trim();
+    const cleanUser = username.trim().toLowerCase();
     if (!cleanUser || password.length < 4) {
       setErrorMsg("Ingresa tu usuario corporativo y contraseña (mínimo 4 caracteres).");
       return;
@@ -97,22 +111,28 @@ export function LoginScreen({ theme, onToggleTheme, onAuthenticated }: LoginScre
       onAuthenticated(user);
     } catch {
       // Fallback seguro en memoria cuando el backend Rust no está activo en local
+      const existing = managedUsers.find(
+        (u) => u.username.toLowerCase() === cleanUser
+      );
+
+      if (existing && !existing.is_active) {
+        setErrorMsg("Esta cuenta se encuentra suspendida por el administrador.");
+        setSubmitting(false);
+        return;
+      }
+
+      const roleCode = existing?.role_code ?? "ADMIN";
       onAuthenticated({
-        user_id: "01940000-0000-7000-8000-000000000901",
+        user_id: existing?.id ?? "01940000-0000-7000-8000-000000000901",
         branch_id: selectedBranch.id,
         warehouse_id: selectedBranch.warehouseId,
         branch_name: selectedBranch.branchName,
         warehouse_name: selectedBranch.warehouseName,
         username: cleanUser,
-        full_name: cleanUser === "admin.paomar" ? "Paomar Administración" : cleanUser,
-        role_code: "ADMIN",
-        permissions: [
-          "inventory.read",
-          "pos.sell",
-          "workshop.voucher.issue",
-          "workshop.order.settle",
-          "audit.read",
-        ],
+        full_name: existing?.full_name ?? cleanUser,
+        role_code: roleCode,
+        permissions: permissionsForRole(roleCode),
+        must_change_password: existing?.must_change_password ?? false,
         mode: "preview",
       });
     } finally {
@@ -121,16 +141,24 @@ export function LoginScreen({ theme, onToggleTheme, onAuthenticated }: LoginScre
   };
 
   const handlePreviewRole = (role: (typeof PREVIEW_ROLES)[number]) => {
+    const existing = managedUsers.find((u) => u.username === role.username);
+    if (existing && !existing.is_active) {
+      setErrorMsg(`La cuenta @${existing.username} está suspendida.`);
+      return;
+    }
+
+    const effectiveRole = existing?.role_code ?? role.roleCode;
     onAuthenticated({
-      user_id: `preview-${role.roleCode.toLowerCase()}`,
+      user_id: existing?.id ?? `preview-${String(effectiveRole).toLowerCase()}`,
       branch_id: selectedBranch.id,
       warehouse_id: selectedBranch.warehouseId,
       branch_name: selectedBranch.branchName,
       warehouse_name: selectedBranch.warehouseName,
       username: role.username,
-      full_name: role.fullName,
-      role_code: role.roleCode,
-      permissions: role.permissions,
+      full_name: existing?.full_name ?? role.fullName,
+      role_code: effectiveRole,
+      permissions: permissionsForRole(String(effectiveRole)),
+      must_change_password: existing?.must_change_password ?? role.mustChangePassword ?? false,
       mode: "preview",
     });
   };
@@ -140,10 +168,7 @@ export function LoginScreen({ theme, onToggleTheme, onAuthenticated }: LoginScre
       <aside className="pm-login__brand-panel">
         <div className="pm-login__brand-content">
           <div className="pm-login__banner-box">
-            <img
-              src="/brand/banner.webp"
-              alt="Paomar Motor's E.I.R.L."
-            />
+            <img src="/brand/banner.webp" alt="Paomar Motor's E.I.R.L." />
           </div>
 
           <h1 className="pm-login__headline">
@@ -162,11 +187,11 @@ export function LoginScreen({ theme, onToggleTheme, onAuthenticated }: LoginScre
             </div>
             <div className="pm-login__feature-item">
               <IconShield size={18} />
-              <span>Kardex inmutable con bloqueo transaccional SELECT FOR UPDATE</span>
+              <span>RBAC granular (Super Usuario, Admin, POS, Taller, Almacén)</span>
             </div>
             <div className="pm-login__feature-item">
               <IconShield size={18} />
-              <span>Tablero Kanban de taller en tiempo real y Omnibox Ctrl + K</span>
+              <span>Kardex inmutable y auditoría forense de usuarios y contraseñas</span>
             </div>
           </div>
         </div>
@@ -193,7 +218,11 @@ export function LoginScreen({ theme, onToggleTheme, onAuthenticated }: LoginScre
               type="button"
               className="pm-btn pm-btn--ghost pm-btn--icon"
               onClick={onToggleTheme}
-              title={theme === "light" ? "Cambiar a Modo Taller (Oscuro)" : "Cambiar a Modo Mostrador (Claro)"}
+              title={
+                theme === "light"
+                  ? "Cambiar a Modo Taller (Oscuro)"
+                  : "Cambiar a Modo Mostrador (Claro)"
+              }
             >
               {theme === "light" ? <IconMoon size={17} /> : <IconSun size={17} />}
             </button>
@@ -229,7 +258,7 @@ export function LoginScreen({ theme, onToggleTheme, onAuthenticated }: LoginScre
                 className="pm-input"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="ej. admin.paomar"
+                placeholder="ej. superadmin.paomar"
               />
             </div>
 

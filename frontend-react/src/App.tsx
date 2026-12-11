@@ -1,9 +1,19 @@
 import { ReactNode, useCallback, useEffect, useState } from "react";
-import { AuthUser, fetchCurrentSession, logoutSession, OmniboxItem } from "./api/client";
+import {
+  AuthUser,
+  fetchCurrentSession,
+  logoutSession,
+  ManagedUser,
+  OmniboxItem,
+  UserAuditEvent,
+} from "./api/client";
+import { CashRegisterView } from "./components/CashRegisterView";
+import { ChangePasswordModal } from "./components/ChangePasswordModal";
 import { DashboardOverview } from "./components/DashboardOverview";
 import {
   IconBoxes,
   IconDashboard,
+  IconKey,
   IconLogout,
   IconMenu,
   IconMoon,
@@ -11,19 +21,27 @@ import {
   IconReceipt,
   IconSearch,
   IconSun,
+  IconUsers,
+  IconWallet,
   IconWrench,
 } from "./components/Icons";
-import { InventoryKardex } from "./components/InventoryKardex";
+import { InventoryKardex, ManualMovementType } from "./components/InventoryKardex";
 import { InvoicesView } from "./components/InvoicesView";
 import { LoginScreen } from "./components/LoginScreen";
 import { Omnibox } from "./components/Omnibox";
 import { PosCheckout, PosLine } from "./components/PosCheckout";
 import { SplashScreen } from "./components/SplashScreen";
+import { UsersManagement } from "./components/UsersManagement";
 import { WorkshopKanban } from "./components/WorkshopKanban";
 import {
+  CashMovement,
+  CashSession,
+  INITIAL_CASH_SESSIONS,
   INITIAL_CATALOG,
   INITIAL_INVOICES,
   INITIAL_KARDEX,
+  INITIAL_USER_AUDIT,
+  INITIAL_USERS,
   INITIAL_WORK_ORDERS,
   KanbanColumnId,
   KardexEntry,
@@ -31,7 +49,14 @@ import {
   WorkOrderCard,
 } from "./data/demoData";
 
-type ActiveTab = "dashboard" | "pos" | "workshop" | "inventory" | "invoices";
+type ActiveTab =
+  | "dashboard"
+  | "pos"
+  | "cash"
+  | "workshop"
+  | "inventory"
+  | "invoices"
+  | "users";
 
 export function App() {
   const [showSplash, setShowSplash] = useState(true);
@@ -41,13 +66,17 @@ export function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [omniboxOpen, setOmniboxOpen] = useState(false);
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false);
 
-  // Estado compartido entre módulos (Mostrador POS, Inventario/Kardex, Taller OT y SUNAT)
+  // Estado compartido entre módulos (Mostrador POS, Inventario/Kardex, Taller OT, SUNAT y Usuarios)
   const [catalog, setCatalog] = useState<OmniboxItem[]>(INITIAL_CATALOG);
   const [posLines, setPosLines] = useState<PosLine[]>([]);
   const [workOrders, setWorkOrders] = useState<WorkOrderCard[]>(INITIAL_WORK_ORDERS);
   const [kardex, setKardex] = useState<KardexEntry[]>(INITIAL_KARDEX);
   const [invoices, setInvoices] = useState<SunatDocument[]>(INITIAL_INVOICES);
+  const [cashSessions, setCashSessions] = useState<CashSession[]>(INITIAL_CASH_SESSIONS);
+  const [managedUsers, setManagedUsers] = useState<ManagedUser[]>(INITIAL_USERS);
+  const [userAuditEvents, setUserAuditEvents] = useState<UserAuditEvent[]>(INITIAL_USER_AUDIT);
 
   useEffect(() => {
     let active = true;
@@ -90,6 +119,7 @@ export function App() {
     await logoutSession();
     setUser(null);
     setOmniboxOpen(false);
+    setChangePasswordOpen(false);
   };
 
   const handleAddToPos = (item: OmniboxItem) => {
@@ -143,6 +173,90 @@ export function App() {
     if (newKardexEntries.length > 0) {
       setKardex((prev) => [...newKardexEntries, ...prev]);
     }
+
+    // Registrar el cobro automáticamente en el turno de caja abierto
+    setCashSessions((prev) =>
+      prev.map((sess) => {
+        if (sess.status !== "OPEN") return sess;
+        const saleMovement: CashMovement = {
+          id: `cm-${Date.now()}`,
+          createdAt: "Ahora",
+          movementType: "SALE_IN",
+          paymentMethod: doc.paymentMethod ?? "CASH",
+          direction: "IN",
+          amount: doc.total,
+          reference: doc.seriesNumber,
+          notes: doc.customerName,
+          actor: user?.username ?? "pos",
+        };
+        return {
+          ...sess,
+          movements: [saleMovement, ...sess.movements],
+        };
+      })
+    );
+  };
+
+  const handleOpenCashSession = (openingBalance: number, registerName: string) => {
+    const newSession: CashSession = {
+      id: `cash-sess-${Date.now()}`,
+      registerCode: registerName.includes("Taller") ? "CAJA-02" : "CAJA-01",
+      registerName,
+      status: "OPEN",
+      openedAt: "Ahora",
+      openedBy: user?.username ?? "caja",
+      openingBalance,
+      movements: [],
+    };
+    setCashSessions((prev) => [newSession, ...prev]);
+  };
+
+  const handleAddCashMovement = (
+    movement: Omit<CashMovement, "id" | "createdAt" | "actor">
+  ) => {
+    setCashSessions((prev) =>
+      prev.map((sess) => {
+        if (sess.status !== "OPEN") return sess;
+        return {
+          ...sess,
+          movements: [
+            {
+              ...movement,
+              id: `cm-${Date.now()}`,
+              createdAt: "Ahora",
+              actor: user?.username ?? "caja",
+            },
+            ...sess.movements,
+          ],
+        };
+      })
+    );
+  };
+
+  const handleCloseCashSession = (countedCash: number, notes: string) => {
+    setCashSessions((prev) =>
+      prev.map((sess) => {
+        if (sess.status !== "OPEN") return sess;
+        const cashIn = sess.movements
+          .filter((m) => m.direction === "IN" && m.paymentMethod === "CASH")
+          .reduce((s, m) => s + m.amount, 0);
+        const cashOut = sess.movements
+          .filter((m) => m.direction === "OUT" && m.paymentMethod === "CASH")
+          .reduce((s, m) => s + m.amount, 0);
+        const expected = sess.openingBalance + cashIn - cashOut;
+
+        return {
+          ...sess,
+          status: "CLOSED",
+          closedAt: "Ahora",
+          closedBy: user?.username ?? "admin",
+          expectedClosingCash: expected,
+          countedClosingCash: countedCash,
+          differenceAmount: countedCash - expected,
+          closingNotes: notes,
+        };
+      })
+    );
   };
 
   const handleCreateOrder = (order: WorkOrderCard) => {
@@ -153,6 +267,118 @@ export function App() {
     setWorkOrders((prev) =>
       prev.map((order) => (order.id === orderId ? { ...order, status: nextStatus } : order))
     );
+  };
+
+  const handleCreateProduct = (
+    item: OmniboxItem,
+    initialQty: number,
+    reference: string
+  ) => {
+    setCatalog((prev) => [item, ...prev]);
+    if (item.item_type !== "SERVICE" && initialQty > 0) {
+      setKardex((prev) => [
+        {
+          id: `kdx-${Date.now()}-${item.sku}`,
+          createdAt: "Ahora",
+          sku: item.sku,
+          itemName: item.name,
+          movementType: "PURCHASE_IN",
+          qtyDelta: `+${initialQty.toFixed(3)}`,
+          balanceBefore: "0.000",
+          balanceAfter: initialQty.toFixed(3),
+          reference,
+          actor: user?.username ?? "almacen",
+        },
+        ...prev,
+      ]);
+    }
+  };
+
+  const handleUpdateProduct = (updated: OmniboxItem) => {
+    setCatalog((prev) =>
+      prev.map((item) =>
+        item.catalog_item_id === updated.catalog_item_id ? updated : item
+      )
+    );
+  };
+
+  const handleRegisterStockMovement = (payload: {
+    catalogItemId: string;
+    movementType: ManualMovementType;
+    qty: number;
+    reference: string;
+    notes: string;
+  }) => {
+    const isOut = payload.movementType === "ADJUSTMENT_OUT";
+    const deltaSigned = isOut ? -payload.qty : payload.qty;
+    let newEntry: KardexEntry | null = null;
+
+    setCatalog((prev) =>
+      prev.map((item) => {
+        if (item.catalog_item_id !== payload.catalogItemId) return item;
+        const beforePhysical = Number(item.physical_qty);
+        const reserved = Number(item.reserved_qty);
+        const afterPhysical = Math.max(reserved, beforePhysical + deltaSigned);
+        const afterAvailable = Math.max(0, afterPhysical - reserved);
+
+        newEntry = {
+          id: `kdx-${Date.now()}-${item.sku}`,
+          createdAt: "Ahora",
+          sku: item.sku,
+          itemName: item.name,
+          movementType: payload.movementType,
+          qtyDelta: `${deltaSigned >= 0 ? "+" : ""}${deltaSigned.toFixed(3)}`,
+          balanceBefore: beforePhysical.toFixed(3),
+          balanceAfter: afterPhysical.toFixed(3),
+          reference: payload.notes
+            ? `${payload.reference} · ${payload.notes}`
+            : payload.reference,
+          actor: user?.username ?? "almacen",
+        };
+
+        return {
+          ...item,
+          physical_qty: afterPhysical.toFixed(3),
+          available_qty: afterAvailable.toFixed(3),
+        };
+      })
+    );
+
+    if (newEntry) {
+      const entryToInsert = newEntry;
+      setKardex((prev) => [entryToInsert, ...prev]);
+    }
+  };
+
+  const handleAddUserAudit = (event: UserAuditEvent) => {
+    setUserAuditEvents((prev) => [event, ...prev]);
+  };
+
+  const handleOwnPasswordChanged = (revokeOtherSessions: boolean) => {
+    if (!user) return;
+    setUser((prev) => (prev ? { ...prev, must_change_password: false } : prev));
+    setManagedUsers((prev) =>
+      prev.map((u) =>
+        u.username === user.username
+          ? {
+              ...u,
+              must_change_password: false,
+              password_changed_at: "Ahora",
+              active_sessions: revokeOtherSessions ? 1 : u.active_sessions,
+            }
+          : u
+      )
+    );
+    handleAddUserAudit({
+      id: `aud-${Date.now()}`,
+      created_at: "Ahora",
+      actor_username: user.username,
+      action: "OWN_PASSWORD_CHANGED",
+      target_username: user.username,
+      reason: revokeOtherSessions
+        ? "Cambio de contraseña propia + cierre de otras sesiones"
+        : "Cambio de contraseña propia",
+    });
   };
 
   const navigateTo = (nextTab: ActiveTab) => {
@@ -168,20 +394,31 @@ export function App() {
     return (
       <LoginScreen
         theme={theme}
+        managedUsers={managedUsers}
         onToggleTheme={toggleTheme}
         onAuthenticated={(authUser) => {
           setUser(authUser);
           setTab("dashboard");
+          if (authUser.must_change_password) {
+            setChangePasswordOpen(true);
+          }
         }}
       />
     );
   }
 
+  const canManageUsers =
+    user.role_code === "SUPER_ADMIN" ||
+    user.role_code === "ADMIN" ||
+    user.permissions.includes("users.manage");
+
+  const hasOpenCash = cashSessions.some((s) => s.status === "OPEN");
+
   const navItems: Array<{
     id: ActiveTab;
     label: string;
     icon: ReactNode;
-    badge?: number;
+    badge?: number | string;
   }> = [
     { id: "dashboard", label: "Panel General", icon: <IconDashboard size={18} /> },
     {
@@ -189,6 +426,12 @@ export function App() {
       label: "Mostrador POS",
       icon: <IconPos size={18} />,
       badge: posLines.length > 0 ? posLines.length : undefined,
+    },
+    {
+      id: "cash",
+      label: "Caja & Arqueo",
+      icon: <IconWallet size={18} />,
+      badge: hasOpenCash ? "ON" : "OFF",
     },
     {
       id: "workshop",
@@ -203,14 +446,26 @@ export function App() {
       icon: <IconReceipt size={18} />,
       badge: invoices.length,
     },
+    ...(canManageUsers
+      ? [
+          {
+            id: "users" as ActiveTab,
+            label: "Usuarios & RBAC",
+            icon: <IconUsers size={18} />,
+            badge: managedUsers.filter((u) => u.is_active).length,
+          },
+        ]
+      : []),
   ];
 
   const pageTitles: Record<ActiveTab, string> = {
     dashboard: "Panel Operativo",
     pos: "Mostrador POS & Facturación",
+    cash: "Caja, Movimientos & Arqueo",
     workshop: "Tablero de Taller (OT)",
     inventory: "Inventario & Kardex Inmutable",
     invoices: "Comprobantes Electrónicos SUNAT",
+    users: "Usuarios, Roles RBAC & Seguridad",
   };
 
   return (
@@ -263,6 +518,16 @@ export function App() {
               </div>
             )}
           </div>
+
+          <button
+            type="button"
+            className="pm-nav-btn"
+            onClick={() => setChangePasswordOpen(true)}
+            title="Cambiar contraseña"
+          >
+            <IconKey size={18} />
+            {!sidebarCollapsed && <span>Cambiar Contraseña</span>}
+          </button>
 
           <button
             type="button"
@@ -358,10 +623,23 @@ export function App() {
             <PosCheckout
               branchId={user.branch_id}
               warehouseId={user.warehouse_id}
+              cashierUsername={user.username}
+              cashIsOpen={hasOpenCash}
               catalog={catalog}
               lines={posLines}
               onChangeLines={setPosLines}
               onSaleRecorded={handleSaleRecorded}
+              onGoToCash={() => navigateTo("cash")}
+            />
+          )}
+
+          {tab === "cash" && (
+            <CashRegisterView
+              currentUsername={user.username}
+              sessions={cashSessions}
+              onOpenSession={handleOpenCashSession}
+              onAddMovement={handleAddCashMovement}
+              onCloseSession={handleCloseCashSession}
             />
           )}
 
@@ -376,13 +654,30 @@ export function App() {
 
           {tab === "inventory" && (
             <InventoryKardex
+              branchId={user.branch_id}
+              warehouseId={user.warehouse_id}
+              actorUsername={user.username}
               catalog={catalog}
               kardex={kardex}
               onAddToPos={handleAddToPos}
+              onCreateProduct={handleCreateProduct}
+              onUpdateProduct={handleUpdateProduct}
+              onRegisterMovement={handleRegisterStockMovement}
             />
           )}
 
           {tab === "invoices" && <InvoicesView invoices={invoices} />}
+
+          {tab === "users" && (
+            <UsersManagement
+              currentUser={user}
+              users={managedUsers}
+              auditEvents={userAuditEvents}
+              onUsersChange={setManagedUsers}
+              onAddAuditEvent={handleAddUserAudit}
+              onOpenOwnPasswordModal={() => setChangePasswordOpen(true)}
+            />
+          )}
         </main>
       </div>
 
@@ -393,6 +688,14 @@ export function App() {
         open={omniboxOpen}
         onClose={() => setOmniboxOpen(false)}
         onSelectForPos={handleAddToPos}
+      />
+
+      <ChangePasswordModal
+        user={user}
+        open={changePasswordOpen}
+        forced={Boolean(user.must_change_password)}
+        onClose={() => setChangePasswordOpen(false)}
+        onPasswordChanged={handleOwnPasswordChanged}
       />
     </div>
   );

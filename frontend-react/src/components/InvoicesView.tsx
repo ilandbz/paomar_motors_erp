@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { SunatDocument } from "../data/demoData";
+import { IconPrinter } from "./Icons";
+import { ReceiptFormat, ReceiptPreviewModal } from "./ReceiptPreviewModal";
 
 interface InvoicesViewProps {
   invoices: SunatDocument[];
@@ -7,14 +9,20 @@ interface InvoicesViewProps {
 
 export function InvoicesView({ invoices }: InvoicesViewProps) {
   const [selectedDoc, setSelectedDoc] = useState<SunatDocument | null>(null);
+  const [selectedFormat, setSelectedFormat] = useState<ReceiptFormat>("A4");
+
+  const openPreview = (doc: SunatDocument, format: ReceiptFormat) => {
+    setSelectedFormat(format);
+    setSelectedDoc(doc);
+  };
 
   return (
     <section aria-label="Comprobantes Electrónicos SUNAT" className="pm-card">
       <div className="pm-card__header">
         <div>
-          <h2 className="pm-card__title">Comprobantes Electrónicos SUNAT &amp; Notas de Venta</h2>
+          <h2 className="pm-card__title">Comprobantes Electrónicos SUNAT &amp; Tickets</h2>
           <p className="pm-card__subtitle">
-            Cola Transactional Outbox hacia Worker Go (XMLDSig UBL 2.1 + Exoneración Ley de Amazonía)
+            Visualización e impresión en formatos A4, 80mm, 58mm y Ticket Interno de Despacho
           </p>
         </div>
       </div>
@@ -27,11 +35,9 @@ export function InvoicesView({ invoices }: InvoicesViewProps) {
               <th>Comprobante</th>
               <th>Cliente</th>
               <th>Afectación IGV</th>
-              <th>Subtotal</th>
-              <th>IGV</th>
               <th>Total</th>
               <th>Estado SUNAT</th>
-              <th />
+              <th>Formatos de Impresión</th>
             </tr>
           </thead>
           <tbody>
@@ -57,8 +63,6 @@ export function InvoicesView({ invoices }: InvoicesViewProps) {
                 <td>
                   <span className="pm-badge pm-badge--neutral">{doc.taxSummary}</span>
                 </td>
-                <td className="tabular-nums">S/ {doc.subtotal.toFixed(2)}</td>
-                <td className="tabular-nums">S/ {doc.igv.toFixed(2)}</td>
                 <td className="tabular-nums" style={{ fontWeight: 700 }}>
                   S/ {doc.total.toFixed(2)}
                 </td>
@@ -78,13 +82,36 @@ export function InvoicesView({ invoices }: InvoicesViewProps) {
                   </span>
                 </td>
                 <td>
-                  <button
-                    type="button"
-                    className="pm-btn pm-btn--ghost pm-btn--sm"
-                    onClick={() => setSelectedDoc(doc)}
-                  >
-                    Ver Ticket 80mm
-                  </button>
+                  <div style={{ display: "flex", gap: "0.3rem", flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      className="pm-btn pm-btn--ghost pm-btn--sm"
+                      onClick={() => openPreview(doc, "A4")}
+                    >
+                      A4
+                    </button>
+                    <button
+                      type="button"
+                      className="pm-btn pm-btn--ghost pm-btn--sm"
+                      onClick={() => openPreview(doc, "80MM")}
+                    >
+                      80mm
+                    </button>
+                    <button
+                      type="button"
+                      className="pm-btn pm-btn--ghost pm-btn--sm"
+                      onClick={() => openPreview(doc, "58MM")}
+                    >
+                      58mm
+                    </button>
+                    <button
+                      type="button"
+                      className="pm-btn pm-btn--primary pm-btn--sm"
+                      onClick={() => openPreview(doc, "INTERNAL")}
+                    >
+                      <IconPrinter size={13} /> Interno
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
@@ -92,105 +119,12 @@ export function InvoicesView({ invoices }: InvoicesViewProps) {
         </table>
       </div>
 
-      {selectedDoc && (
-        <div
-          className="pm-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Vista previa ticket térmico 80mm"
-          onClick={() => setSelectedDoc(null)}
-        >
-          <div
-            className="pm-modal"
-            style={{ width: "min(410px, 100%)" }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="pm-ticket-80mm">
-              <img
-                src="/brand/banner.webp"
-                alt="Paomar Motor's E.I.R.L."
-                className="pm-ticket-80mm__logo"
-              />
-              <div style={{ textAlign: "center", marginBottom: "0.6rem" }}>
-                <strong>PAOMAR MOTOR&apos;S E.I.R.L.</strong>
-                <div>RUC: 20000000001 · SEDE PRINCIPAL</div>
-                <div>
-                  {selectedDoc.documentType === "01"
-                    ? "FACTURA ELECTRÓNICA"
-                    : selectedDoc.documentType === "03"
-                      ? "BOLETA DE VENTA ELECTRÓNICA"
-                      : "NOTA DE VENTA INTERNA"}
-                </div>
-                <strong>{selectedDoc.seriesNumber}</strong>
-              </div>
-
-              <div style={{ borderTop: "1px dashed #94a3b8", paddingTop: "0.5rem" }}>
-                <div>Cliente: {selectedDoc.customerName}</div>
-                <div>Doc: {selectedDoc.customerDoc}</div>
-                <div>Fecha: {selectedDoc.issuedAt}</div>
-              </div>
-
-              <div
-                style={{
-                  borderTop: "1px dashed #94a3b8",
-                  borderBottom: "1px dashed #94a3b8",
-                  margin: "0.6rem 0",
-                  padding: "0.5rem 0",
-                }}
-              >
-                {selectedDoc.lines.map((line, i) => (
-                  <div
-                    key={`${line.name}-${i}`}
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      gap: "0.5rem",
-                      marginBottom: "0.35rem",
-                    }}
-                  >
-                    <span>
-                      {line.qty}x {line.name}{" "}
-                      {line.taxAffectation === "20" ? "[EXON. AMAZONÍA]" : "[IGV 18%]"}
-                    </span>
-                    <strong className="tabular-nums">
-                      {(line.qty * line.unitPrice).toFixed(2)}
-                    </strong>
-                  </div>
-                ))}
-              </div>
-
-              <div style={{ display: "grid", gap: "0.2rem", textAlign: "right" }}>
-                <div>OP. GRAVADA / EXON.: S/ {selectedDoc.subtotal.toFixed(2)}</div>
-                <div>IGV (18%): S/ {selectedDoc.igv.toFixed(2)}</div>
-                <strong style={{ fontSize: "0.95rem" }}>
-                  TOTAL: S/ {selectedDoc.total.toFixed(2)}
-                </strong>
-              </div>
-
-              <p style={{ textAlign: "center", marginTop: "0.75rem", fontSize: "0.7rem" }}>
-                Representación impresa del comprobante electrónico SUNAT.
-              </p>
-            </div>
-
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem", marginTop: "1rem" }}>
-              <button
-                type="button"
-                className="pm-btn pm-btn--ghost pm-btn--sm"
-                onClick={() => window.print()}
-              >
-                Imprimir
-              </button>
-              <button
-                type="button"
-                className="pm-btn pm-btn--primary pm-btn--sm"
-                onClick={() => setSelectedDoc(null)}
-              >
-                Cerrar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ReceiptPreviewModal
+        key={selectedDoc ? `${selectedDoc.id}-${selectedFormat}` : "closed"}
+        doc={selectedDoc}
+        initialFormat={selectedFormat}
+        onClose={() => setSelectedDoc(null)}
+      />
     </section>
   );
 }

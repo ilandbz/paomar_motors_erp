@@ -1,12 +1,12 @@
 import { OmniboxItem } from "../api/client";
 import { SunatDocument, WorkOrderCard } from "../data/demoData";
-import { IconBoxes, IconPos, IconReceipt, IconWrench } from "./Icons";
+import { IconBoxes, IconPos, IconReceipt, IconWallet, IconWrench } from "./Icons";
 
 interface DashboardOverviewProps {
   catalog: OmniboxItem[];
   workOrders: WorkOrderCard[];
   invoices: SunatDocument[];
-  onNavigate: (tab: "dashboard" | "pos" | "workshop" | "inventory" | "invoices") => void;
+  onNavigate: (tab: "dashboard" | "pos" | "cash" | "workshop" | "inventory" | "invoices") => void;
 }
 
 export function DashboardOverview({
@@ -254,6 +254,14 @@ export function DashboardOverview({
                 onClick={() => onNavigate("invoices")}
               >
                 <IconReceipt size={16} /> Comprobantes SUNAT
+              </button>
+              <button
+                type="button"
+                className="pm-btn pm-btn--ghost"
+                style={{ gridColumn: "1 / -1" }}
+                onClick={() => onNavigate("cash")}
+              >
+                <IconWallet size={16} /> Caja, Movimientos &amp; Arqueo de Turno
               </button>
             </div>
           </div>

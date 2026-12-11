@@ -5,6 +5,8 @@ export interface OmniboxItem {
   name: string;
   item_type: "PART" | "LUBRICANT_BULK" | "SERVICE";
   workshop_dispatch_mode?: "RESERVE_ON_APPROVE" | "IMMEDIATE_VOUCHER";
+  unit_of_measure?: string;
+  unit_cost?: string;
   vehicle_fitment?: string;
   shelf_location: string | null;
   sale_price: string;
@@ -14,6 +16,8 @@ export interface OmniboxItem {
   available_qty: string;
 }
 
+export type RoleCode = "SUPER_ADMIN" | "ADMIN" | "CAJERO_POS" | "JEFE_TALLER" | "ALMACENERO";
+
 export interface AuthUser {
   user_id: string;
   branch_id: string;
@@ -22,9 +26,41 @@ export interface AuthUser {
   warehouse_name: string;
   username: string;
   full_name: string;
-  role_code: "ADMIN" | "CAJERO_POS" | "JEFE_TALLER" | "ALMACENERO" | string;
+  role_code: RoleCode | string;
   permissions: string[];
+  must_change_password?: boolean;
   mode: "api" | "preview";
+}
+
+export interface ManagedUser {
+  id: string;
+  branch_id: string;
+  branch_name: string;
+  username: string;
+  email: string;
+  full_name: string;
+  role_code: RoleCode;
+  is_active: boolean;
+  must_change_password: boolean;
+  active_sessions: number;
+  last_login_at: string;
+  password_changed_at: string;
+  created_at: string;
+}
+
+export interface UserAuditEvent {
+  id: string;
+  created_at: string;
+  actor_username: string;
+  action:
+    | "USER_CREATED"
+    | "USER_UPDATED"
+    | "USER_STATUS_CHANGED"
+    | "ADMIN_PASSWORD_RESET"
+    | "OWN_PASSWORD_CHANGED"
+    | "SESSIONS_REVOKED";
+  target_username: string;
+  reason: string;
 }
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
@@ -80,6 +116,7 @@ export async function fetchCurrentSession(): Promise<AuthUser | null> {
       username: string;
       role_code: string;
       permissions: string[];
+      must_change_password?: boolean;
     }>("/auth/me");
     return {
       user_id: data.user_id,
@@ -91,6 +128,7 @@ export async function fetchCurrentSession(): Promise<AuthUser | null> {
       full_name: data.username,
       role_code: data.role_code,
       permissions: data.permissions,
+      must_change_password: data.must_change_password ?? false,
       mode: "api",
     };
   } catch {
@@ -109,6 +147,7 @@ export async function loginWithApi(payload: {
     username: string;
     role_code: string;
     permissions: string[];
+    must_change_password?: boolean;
   }>("/auth/login", {
     method: "POST",
     body: JSON.stringify(payload),
@@ -123,6 +162,7 @@ export async function loginWithApi(payload: {
     full_name: data.username,
     role_code: data.role_code,
     permissions: data.permissions,
+    must_change_password: data.must_change_password ?? false,
     mode: "api",
   };
 }
@@ -133,6 +173,129 @@ export async function logoutSession(): Promise<void> {
   } catch {
     // Ignore when backend is offline in preview mode
   }
+}
+
+export function changeOwnPasswordApi(payload: {
+  current_password: string;
+  new_password: string;
+  revoke_other_sessions: boolean;
+}): Promise<void> {
+  return apiFetch<void>("/auth/change-password", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function createUserApi(payload: {
+  branch_id: string;
+  username: string;
+  email: string;
+  full_name: string;
+  role_code: RoleCode;
+  temporary_password: string;
+  must_change_password: boolean;
+}): Promise<ManagedUser> {
+  return apiFetch<ManagedUser>("/admin/users", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateUserApi(
+  userId: string,
+  payload: {
+    branch_id: string;
+    email: string;
+    full_name: string;
+    role_code: RoleCode;
+    is_active: boolean;
+    reason: string;
+  }
+): Promise<ManagedUser> {
+  return apiFetch<ManagedUser>(`/admin/users/${encodeURIComponent(userId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function adminResetPasswordApi(
+  userId: string,
+  payload: {
+    temporary_password: string;
+    must_change_password: boolean;
+    revoke_sessions: boolean;
+    reason: string;
+  }
+): Promise<void> {
+  return apiFetch<void>(`/admin/users/${encodeURIComponent(userId)}/reset-password`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function revokeUserSessionsApi(userId: string, reason: string): Promise<void> {
+  return apiFetch<void>(`/admin/users/${encodeURIComponent(userId)}/revoke-sessions`, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+}
+
+export function createCatalogItemApi(payload: {
+  branch_id: string;
+  warehouse_id: string;
+  sku: string;
+  oem_code: string | null;
+  name: string;
+  item_type: "PART" | "LUBRICANT_BULK" | "SERVICE";
+  workshop_dispatch_mode: "RESERVE_ON_APPROVE" | "IMMEDIATE_VOUCHER";
+  unit_of_measure: string;
+  default_tax_affectation: "10" | "20" | "30";
+  unit_cost: string;
+  sale_price: string;
+  shelf_location: string | null;
+  vehicle_fitment: string;
+  initial_qty: string;
+}): Promise<OmniboxItem> {
+  return apiFetch<OmniboxItem>("/inventory/items", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateCatalogItemApi(
+  catalogItemId: string,
+  payload: {
+    oem_code: string | null;
+    name: string;
+    workshop_dispatch_mode: "RESERVE_ON_APPROVE" | "IMMEDIATE_VOUCHER";
+    unit_of_measure: string;
+    default_tax_affectation: "10" | "20" | "30";
+    unit_cost: string;
+    sale_price: string;
+    shelf_location: string | null;
+    vehicle_fitment: string;
+  }
+): Promise<OmniboxItem> {
+  return apiFetch<OmniboxItem>(`/inventory/items/${encodeURIComponent(catalogItemId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function registerStockMovementApi(payload: {
+  branch_id: string;
+  warehouse_id: string;
+  catalog_item_id: string;
+  movement_type: "PURCHASE_IN" | "DIRECT_PURCHASE_IN" | "ADJUSTMENT_IN" | "ADJUSTMENT_OUT";
+  qty: string;
+  unit_cost: string;
+  reference: string;
+  notes: string;
+}): Promise<void> {
+  return apiFetch<void>("/inventory/movements", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }
 
 export function searchOmnibox(

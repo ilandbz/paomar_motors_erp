@@ -344,13 +344,16 @@
 /* ---------- App Shell (Sidebar + Main) ---------- */
 .pm-shell {
   min-height: 100vh;
+  width: 100%;
+  max-width: 100vw;
+  overflow-x: clip;
   display: grid;
-  grid-template-columns: 264px 1fr;
+  grid-template-columns: 248px minmax(0, 1fr);
   transition: grid-template-columns 0.2s ease;
 }
 
 .pm-shell--collapsed {
-  grid-template-columns: 80px 1fr;
+  grid-template-columns: 76px minmax(0, 1fr);
 }
 
 .pm-sidebar {
@@ -513,8 +516,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.85rem;
-  padding: 0.75rem 1.35rem;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 0.7rem 1.25rem;
   background: var(--pm-surface);
   border-bottom: 1px solid var(--pm-border);
   box-shadow: var(--pm-shadow-sm);
@@ -524,22 +528,32 @@
 .pm-topbar__right {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: 0.55rem;
+  min-width: 0;
+  flex-wrap: wrap;
 }
 
 .pm-omnibox-trigger {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
-  min-width: 290px;
-  padding: 0.52rem 0.8rem;
+  gap: 0.5rem;
+  min-width: 210px;
+  max-width: 310px;
+  padding: 0.48rem 0.72rem;
   border-radius: 9px;
   border: 1px solid var(--pm-border);
   background: var(--pm-surface-alt);
   color: var(--pm-text-muted);
   cursor: pointer;
-  font-size: 0.86rem;
+  font-size: 0.83rem;
+  white-space: nowrap;
+  overflow: hidden;
   transition: border-color 0.15s ease;
+}
+
+.pm-omnibox-trigger span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pm-omnibox-trigger:hover {
@@ -772,7 +786,7 @@
 /* ---------- POS 2 Columnas ---------- */
 .pm-pos-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(350px, 0.95fr);
+  grid-template-columns: minmax(0, 1.25fr) minmax(320px, 0.95fr);
   gap: 1rem;
   align-items: start;
 }
@@ -936,24 +950,211 @@
   animation: pmFadeUp 0.2s ease;
 }
 
-/* ---------- Ticket Térmico 80mm Preview ---------- */
+/* ---------- Formatos de Comprobante (A4, 80mm, 58mm, Ticket Interno) ---------- */
+.pm-receipt-a4 {
+  width: 740px;
+  max-width: 100%;
+  margin: 0 auto;
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 1.5rem 1.75rem;
+  font-size: 0.84rem;
+  box-shadow: 0 6px 20px rgba(15, 41, 74, 0.08);
+}
+
+.pm-receipt-a4__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 2px solid #0f294a;
+  margin-bottom: 1rem;
+}
+
+.pm-receipt-a4__ruc-box {
+  min-width: 220px;
+  text-align: center;
+  border: 2px solid #0f294a;
+  border-radius: 8px;
+  overflow: hidden;
+  padding: 0.55rem 0.75rem;
+}
+
+.pm-receipt-a4__doc-title {
+  background: #0f294a;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.76rem;
+  padding: 0.3rem 0.45rem;
+  margin: 0.35rem -0.75rem;
+}
+
+.pm-receipt-a4__meta {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35rem 1rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 0.75rem 0.9rem;
+  margin-bottom: 1rem;
+  font-size: 0.8rem;
+}
+
+.pm-receipt-a4__table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 1rem;
+  font-size: 0.8rem;
+}
+
+.pm-receipt-a4__table th {
+  background: #0f294a;
+  color: #ffffff;
+  text-align: left;
+  padding: 0.5rem 0.6rem;
+  font-size: 0.74rem;
+}
+
+.pm-receipt-a4__table td {
+  padding: 0.52rem 0.6rem;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.pm-receipt-a4__bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.pm-receipt-a4__qr-block {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex: 1;
+}
+
+.pm-receipt-qr-placeholder {
+  width: 70px;
+  height: 70px;
+  border: 2px solid #0f294a;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #0f294a;
+  flex-shrink: 0;
+  background: repeating-linear-gradient(
+    45deg,
+    #f1f5f9,
+    #f1f5f9 6px,
+    #e2e8f0 6px,
+    #e2e8f0 12px
+  );
+}
+
+.pm-receipt-a4__totals {
+  min-width: 245px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 0.65rem 0.85rem;
+  display: grid;
+  gap: 0.28rem;
+  font-size: 0.82rem;
+}
+
+.pm-receipt-a4__totals > div {
+  display: flex;
+  justify-content: space-between;
+}
+
+.pm-receipt-a4__grand-total {
+  border-top: 2px solid #0f294a;
+  padding-top: 0.38rem;
+  margin-top: 0.2rem;
+  font-size: 0.96rem;
+  color: #0f294a;
+}
+
 .pm-ticket-80mm {
-  width: 320px;
+  width: 302px;
   max-width: 100%;
   margin: 0 auto;
   background: #ffffff;
   color: #0f172a;
   border: 1px dashed #94a3b8;
-  border-radius: 8px;
-  padding: 1rem;
+  border-radius: 6px;
+  padding: 0.95rem;
   font-family: "Consolas", "Courier New", monospace;
-  font-size: 0.78rem;
+  font-size: 0.76rem;
+}
+
+.pm-ticket-58mm {
+  width: 220px;
+  max-width: 100%;
+  margin: 0 auto;
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px dashed #94a3b8;
+  border-radius: 6px;
+  padding: 0.68rem;
+  font-family: "Consolas", "Courier New", monospace;
+  font-size: 0.68rem;
+  line-height: 1.32;
+}
+
+.pm-ticket-internal {
+  border: 2px dashed #1d5fa7;
+}
+
+.pm-ticket-divider {
+  border-top: 1px dashed #94a3b8;
+  margin: 0.45rem 0;
+  padding-top: 0.45rem;
 }
 
 .pm-ticket-80mm__logo {
   display: block;
-  width: 165px;
-  margin: 0 auto 0.5rem;
+  width: 155px;
+  margin: 0 auto 0.45rem;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .pm-printable,
+  .pm-printable * {
+    visibility: visible;
+  }
+  .pm-no-print {
+    display: none !important;
+  }
+  .pm-print-backdrop,
+  .pm-print-modal,
+  .pm-print-stage {
+    position: static !important;
+    background: #ffffff !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  .pm-printable {
+    position: fixed;
+    left: 0;
+    top: 0;
+    border: none !important;
+    box-shadow: none !important;
+  }
 }
 
 /* ---------- Responsive ---------- */

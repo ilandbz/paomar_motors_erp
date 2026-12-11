@@ -1,4 +1,4 @@
-import { OmniboxItem } from "../api/client";
+import { ManagedUser, OmniboxItem, RoleCode, UserAuditEvent } from "../api/client";
 
 export type KanbanColumnId =
   | "RECEPTION"
@@ -31,16 +31,21 @@ export interface KardexEntry {
   itemName: string;
   movementType:
     | "PURCHASE_IN"
+    | "DIRECT_PURCHASE_IN"
     | "POS_SALE_OUT"
     | "WORKSHOP_RESERVE"
     | "WORKSHOP_VOUCHER_OUT"
-    | "WORKSHOP_SALE_OUT";
+    | "WORKSHOP_SALE_OUT"
+    | "ADJUSTMENT_IN"
+    | "ADJUSTMENT_OUT";
   qtyDelta: string;
   balanceBefore: string;
   balanceAfter: string;
   reference: string;
   actor: string;
 }
+
+export type PaymentMethod = "CASH" | "YAPE_PLIN" | "CARD" | "TRANSFER";
 
 export interface SunatDocument {
   id: string;
@@ -49,6 +54,10 @@ export interface SunatDocument {
   seriesNumber: string;
   customerDoc: string;
   customerName: string;
+  paymentMethod?: PaymentMethod;
+  cashReceived?: number;
+  changeGiven?: number;
+  cashierName?: string;
   subtotal: number;
   igv: number;
   total: number;
@@ -60,6 +69,41 @@ export interface SunatDocument {
     unitPrice: number;
     taxAffectation: "10" | "20" | "30";
   }>;
+}
+
+export interface CashMovement {
+  id: string;
+  createdAt: string;
+  movementType:
+    | "OPENING"
+    | "SALE_IN"
+    | "WORKSHOP_IN"
+    | "MANUAL_IN"
+    | "EXPENSE_OUT"
+    | "BANK_DEPOSIT_OUT";
+  paymentMethod: PaymentMethod;
+  direction: "IN" | "OUT";
+  amount: number;
+  reference: string;
+  notes: string;
+  actor: string;
+}
+
+export interface CashSession {
+  id: string;
+  registerCode: string;
+  registerName: string;
+  status: "OPEN" | "CLOSED";
+  openedAt: string;
+  closedAt?: string;
+  openedBy: string;
+  closedBy?: string;
+  openingBalance: number;
+  expectedClosingCash?: number;
+  countedClosingCash?: number;
+  differenceAmount?: number;
+  closingNotes?: string;
+  movements: CashMovement[];
 }
 
 export const INITIAL_CATALOG: OmniboxItem[] = [
@@ -327,6 +371,8 @@ export const INITIAL_INVOICES: SunatDocument[] = [
     seriesNumber: "F001-000184",
     customerDoc: "20548712931",
     customerName: "TRANSPORTES SELVA NORTE S.A.C.",
+    paymentMethod: "TRANSFER",
+    cashierName: "caja.mostrador",
     subtotal: 246.0,
     igv: 16.2,
     total: 262.2,
@@ -354,6 +400,8 @@ export const INITIAL_INVOICES: SunatDocument[] = [
     seriesNumber: "B001-000519",
     customerDoc: "45821904",
     customerName: "CARLOS EDUARDO VELA PEREZ",
+    paymentMethod: "YAPE_PLIN",
+    cashierName: "caja.mostrador",
     subtotal: 165.0,
     igv: 29.7,
     total: 194.7,
@@ -375,6 +423,10 @@ export const INITIAL_INVOICES: SunatDocument[] = [
     seriesNumber: "B001-000518",
     customerDoc: "00000000",
     customerName: "CLIENTES VARIOS",
+    paymentMethod: "CASH",
+    cashReceived: 100,
+    changeGiven: 10,
+    cashierName: "caja.mostrador",
     subtotal: 90.0,
     igv: 0,
     total: 90.0,
@@ -388,6 +440,80 @@ export const INITIAL_INVOICES: SunatDocument[] = [
         taxAffectation: "20",
       },
     ],
+  },
+];
+
+export const INITIAL_CASH_SESSIONS: CashSession[] = [
+  {
+    id: "cash-sess-today",
+    registerCode: "CAJA-01",
+    registerName: "Caja Principal Mostrador",
+    status: "OPEN",
+    openedAt: "Hoy 08:00",
+    openedBy: "caja.mostrador",
+    openingBalance: 350.0,
+    movements: [
+      {
+        id: "cm-4",
+        createdAt: "Hoy 10:15",
+        movementType: "SALE_IN",
+        paymentMethod: "TRANSFER",
+        direction: "IN",
+        amount: 262.2,
+        reference: "F001-000184",
+        notes: "TRANSPORTES SELVA NORTE S.A.C.",
+        actor: "caja.mostrador",
+      },
+      {
+        id: "cm-3",
+        createdAt: "Hoy 09:40",
+        movementType: "SALE_IN",
+        paymentMethod: "YAPE_PLIN",
+        direction: "IN",
+        amount: 194.7,
+        reference: "B001-000519",
+        notes: "CARLOS EDUARDO VELA PEREZ",
+        actor: "caja.mostrador",
+      },
+      {
+        id: "cm-2",
+        createdAt: "Hoy 09:12",
+        movementType: "EXPENSE_OUT",
+        paymentMethod: "CASH",
+        direction: "OUT",
+        amount: 35.0,
+        reference: "VALE-CAJA-012",
+        notes: "Compra de pernos y trapo industrial para bahía 2",
+        actor: "jefe.taller",
+      },
+      {
+        id: "cm-1",
+        createdAt: "Hoy 08:50",
+        movementType: "SALE_IN",
+        paymentMethod: "CASH",
+        direction: "IN",
+        amount: 90.0,
+        reference: "B001-000518",
+        notes: "CLIENTES VARIOS",
+        actor: "caja.mostrador",
+      },
+    ],
+  },
+  {
+    id: "cash-sess-yesterday",
+    registerCode: "CAJA-01",
+    registerName: "Caja Principal Mostrador",
+    status: "CLOSED",
+    openedAt: "Ayer 08:00",
+    closedAt: "Ayer 19:05",
+    openedBy: "caja.mostrador",
+    closedBy: "admin.paomar",
+    openingBalance: 300.0,
+    expectedClosingCash: 1245.5,
+    countedClosingCash: 1245.5,
+    differenceAmount: 0.0,
+    closingNotes: "Arqueo cuadrado sin novedades. Remesa a bóveda.",
+    movements: [],
   },
 ];
 
@@ -417,3 +543,169 @@ export const VEHICLE_HISTORY_BY_PLATE: Record<
     lastOil: "15W40 CI-4 Diésel",
   },
 };
+
+export interface RoleDefinition {
+  code: RoleCode;
+  name: string;
+  description: string;
+  permissions: string[];
+}
+
+export const ROLE_CATALOG: RoleDefinition[] = [
+  {
+    code: "SUPER_ADMIN",
+    name: "Super Administrador",
+    description: "Control absoluto multi-sucursal, gestión de administradores y auditoría",
+    permissions: [
+      "inventory.read",
+      "pos.sell",
+      "workshop.voucher.issue",
+      "workshop.order.settle",
+      "audit.read",
+      "users.read",
+      "users.manage",
+      "users.reset_password",
+      "auth.change_own_password",
+    ],
+  },
+  {
+    code: "ADMIN",
+    name: "Administrador General",
+    description: "Control operativo de sucursal, usuarios operativos, SUNAT y auditoría",
+    permissions: [
+      "inventory.read",
+      "pos.sell",
+      "workshop.voucher.issue",
+      "workshop.order.settle",
+      "audit.read",
+      "users.read",
+      "users.manage",
+      "users.reset_password",
+      "auth.change_own_password",
+    ],
+  },
+  {
+    code: "CAJERO_POS",
+    name: "Cajero / Mostrador POS",
+    description: "Ventas mostrador, facturación SUNAT y consultas de stock disponible",
+    permissions: ["inventory.read", "pos.sell", "auth.change_own_password"],
+  },
+  {
+    code: "JEFE_TALLER",
+    name: "Jefe de Taller",
+    description: "Gestión de Órdenes de Trabajo, reservas de repuestos y liquidación",
+    permissions: ["inventory.read", "workshop.order.settle", "auth.change_own_password"],
+  },
+  {
+    code: "ALMACENERO",
+    name: "Almacenero",
+    description: "Despacho de vales de consumo en bahía y control de anaqueles/kardex",
+    permissions: ["inventory.read", "workshop.voucher.issue", "auth.change_own_password"],
+  },
+];
+
+export const INITIAL_USERS: ManagedUser[] = [
+  {
+    id: "01940000-0000-7000-8000-000000000900",
+    branch_id: "01940000-0000-7000-8000-000000000001",
+    branch_name: "Sede Principal — Paomar Motor's E.I.R.L.",
+    username: "superadmin.paomar",
+    email: "gerencia@paomarmotors.pe",
+    full_name: "Gerencia General Paomar",
+    role_code: "SUPER_ADMIN",
+    is_active: true,
+    must_change_password: false,
+    active_sessions: 1,
+    last_login_at: "Hoy 08:05",
+    password_changed_at: "Hace 12 días",
+    created_at: "2026-01-10",
+  },
+  {
+    id: "01940000-0000-7000-8000-000000000901",
+    branch_id: "01940000-0000-7000-8000-000000000001",
+    branch_name: "Sede Principal — Paomar Motor's E.I.R.L.",
+    username: "admin.paomar",
+    email: "admin@paomarmotors.pe",
+    full_name: "Paomar Administración",
+    role_code: "ADMIN",
+    is_active: true,
+    must_change_password: false,
+    active_sessions: 2,
+    last_login_at: "Hoy 08:22",
+    password_changed_at: "Hace 18 días",
+    created_at: "2026-01-12",
+  },
+  {
+    id: "01940000-0000-7000-8000-000000000902",
+    branch_id: "01940000-0000-7000-8000-000000000001",
+    branch_name: "Sede Principal — Paomar Motor's E.I.R.L.",
+    username: "caja.mostrador",
+    email: "mostrador01@paomarmotors.pe",
+    full_name: "María López Torres",
+    role_code: "CAJERO_POS",
+    is_active: true,
+    must_change_password: false,
+    active_sessions: 1,
+    last_login_at: "Hoy 08:40",
+    password_changed_at: "Hace 25 días",
+    created_at: "2026-02-01",
+  },
+  {
+    id: "01940000-0000-7000-8000-000000000903",
+    branch_id: "01940000-0000-7000-8000-000000000001",
+    branch_name: "Sede Principal — Paomar Motor's E.I.R.L.",
+    username: "jefe.taller",
+    email: "taller@paomarmotors.pe",
+    full_name: "Carlos Mendoza Ruiz",
+    role_code: "JEFE_TALLER",
+    is_active: true,
+    must_change_password: false,
+    active_sessions: 1,
+    last_login_at: "Hoy 08:30",
+    password_changed_at: "Hace 9 días",
+    created_at: "2026-02-04",
+  },
+  {
+    id: "01940000-0000-7000-8000-000000000904",
+    branch_id: "01940000-0000-7000-8000-000000000001",
+    branch_name: "Sede Principal — Paomar Motor's E.I.R.L.",
+    username: "almacen.central",
+    email: "almacen@paomarmotors.pe",
+    full_name: "Jorge Quispe Vargas",
+    role_code: "ALMACENERO",
+    is_active: true,
+    must_change_password: true,
+    active_sessions: 1,
+    last_login_at: "Hoy 09:05",
+    password_changed_at: "Clave temporal",
+    created_at: "2026-03-14",
+  },
+];
+
+export const INITIAL_USER_AUDIT: UserAuditEvent[] = [
+  {
+    id: "aud-1",
+    created_at: "Hoy 09:02",
+    actor_username: "superadmin.paomar",
+    action: "ADMIN_PASSWORD_RESET",
+    target_username: "almacen.central",
+    reason: "Restablecimiento por cambio de turno + rotación obligatoria",
+  },
+  {
+    id: "aud-2",
+    created_at: "Ayer 18:10",
+    actor_username: "admin.paomar",
+    action: "USER_CREATED",
+    target_username: "caja.mostrador",
+    reason: "Alta de cajera titular para Mostrador POS",
+  },
+  {
+    id: "aud-3",
+    created_at: "Hace 9 días",
+    actor_username: "jefe.taller",
+    action: "OWN_PASSWORD_CHANGED",
+    target_username: "jefe.taller",
+    reason: "Rotación periódica de contraseña propia",
+  },
+];
+
