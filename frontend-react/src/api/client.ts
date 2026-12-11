@@ -98,7 +98,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({ error: res.statusText }));
-    throw new Error(body.error ?? `HTTP ${res.status}`);
+    throw new Error(body.error ?? body.message ?? `HTTP ${res.status}`);
   }
 
   if (res.status === 204) {

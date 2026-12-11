@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # deploy/db/migrate.sh
-# Ejecuta todas las migraciones SQL pendientes en orden, de forma transaccional e idempotente.
+# Ejecuta las migraciones embebidas de Laravel for Rust (`database/migrations/*.rs`)
+# usando el rol exclusivo `paomar_migrator` y reafirma restricciones append-only para `paomar_app`.
 # Uso en VPS (Ubuntu/Linux):
 #   ./deploy/db/migrate.sh
 #   MIGRATOR_DATABASE_URL="postgres://paomar_migrator:...@localhost:5432/paomar_erp" ./deploy/db/migrate.sh
@@ -9,12 +10,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
-MIGRATIONS_DIR="${MIGRATIONS_DIR:-${REPO_ROOT}/backend-rust/migrations}"
-
-if ! command -v psql >/dev/null 2>&1; then
-    echo "ERROR: 'psql' no esta instalado. En Ubuntu/Debian ejecuta: sudo apt-get install -y postgresql-client" >&2
-    exit 1
-fi
+BACKEND_DIR="${REPO_ROOT}/backend-rust"
+BACKEND_BIN="${BACKEND_BIN:-/opt/paomar-erp/backend/paomar-backend}"
 
 # Resolver URL de migracion: argumento > MIGRATOR_DATABASE_URL_FILE > MIGRATOR_DATABASE_URL > .env
 DB_URL="${1:-}"
@@ -33,80 +30,21 @@ if [[ -z "${DB_URL}" ]]; then
     exit 1
 fi
 
-if [[ ! -d "${MIGRATIONS_DIR}" ]]; then
-    echo "ERROR: No se encontro la carpeta de migraciones: ${MIGRATIONS_DIR}" >&2
-    exit 1
+echo "==> Ejecutando migraciones de Laravel for Rust (database/migrations)..."
+if [[ -x "${BACKEND_BIN}" ]]; then
+    DATABASE_URL="${DB_URL}" DATABASE_URL_FILE="" "${BACKEND_BIN}" migrate --force
+elif [[ -x "${BACKEND_DIR}/target/release/paomar-backend" ]]; then
+    DATABASE_URL="${DB_URL}" DATABASE_URL_FILE="" "${BACKEND_DIR}/target/release/paomar-backend" migrate --force
+else
+    (
+        cd "${BACKEND_DIR}"
+        DATABASE_URL="${DB_URL}" DATABASE_URL_FILE="" cargo run -- migrate --force
+    )
 fi
 
-sha256_file() {
-    if command -v sha256sum >/dev/null 2>&1; then
-        sha256sum "$1" | awk '{print $1}'
-    else
-        shasum -a 256 "$1" | awk '{print $1}'
-    fi
-}
-
-echo "==> Validando conexion a PostgreSQL..."
-psql "${DB_URL}" -v ON_ERROR_STOP=1 -qtAc "SELECT 'Conectado como ' || current_user || ' en ' || current_database();"
-
-echo "==> Asegurando tabla de control schema_migrations..."
-psql "${DB_URL}" -v ON_ERROR_STOP=1 -q <<'SQL'
-CREATE TABLE IF NOT EXISTS schema_migrations (
-    version     VARCHAR(255) PRIMARY KEY,
-    checksum    VARCHAR(64) NOT NULL,
-    applied_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-SQL
-
-applied_count=0
-skipped_count=0
-
-shopt -s nullglob
-migration_files=("${MIGRATIONS_DIR}"/*.sql)
-shopt -u nullglob
-
-if [[ ${#migration_files[@]} -eq 0 ]]; then
-    echo "No se encontraron archivos .sql en ${MIGRATIONS_DIR}"
-    exit 0
-fi
-
-# Orden lexicografico garantizado (0001_, 0002_, ...)
-IFS=$'\n' sorted_files=($(printf '%s\n' "${migration_files[@]}" | sort))
-unset IFS
-
-for file in "${sorted_files[@]}"; do
-    version="$(basename "${file}")"
-    checksum="$(sha256_file "${file}")"
-    existing_checksum="$(psql "${DB_URL}" -v ON_ERROR_STOP=1 -qtA \
-        -v ver="${version}" <<'SQL'
-SELECT checksum FROM schema_migrations WHERE version = :'ver';
-SQL
-)"
-
-    if [[ -n "${existing_checksum}" ]]; then
-        if [[ "${existing_checksum}" != "${checksum}" ]]; then
-            echo "ERROR: La migracion '${version}' ya fue aplicada pero su checksum cambio (BD=${existing_checksum}, archivo=${checksum})." >&2
-            exit 1
-        fi
-        echo "  [SKIP]  ${version}"
-        skipped_count=$((skipped_count + 1))
-        continue
-    fi
-
-    echo "  [APPLY] ${version}"
-    psql "${DB_URL}" -v ON_ERROR_STOP=1 -q \
-        -v ver="${version}" \
-        -v chk="${checksum}" <<SQL
-BEGIN;
-\i '${file}'
-INSERT INTO schema_migrations (version, checksum) VALUES (:'ver', :'chk');
-COMMIT;
-SQL
-    applied_count=$((applied_count + 1))
-done
-
-echo "==> Reafirmando restricciones append-only para paomar_app (si existe)..."
-psql "${DB_URL}" -v ON_ERROR_STOP=1 -q <<'SQL'
+if command -v psql >/dev/null 2>&1; then
+    echo "==> Reafirmando restricciones append-only para paomar_app (si existe)..."
+    psql "${DB_URL}" -v ON_ERROR_STOP=1 -q <<'SQL'
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'paomar_app') THEN
@@ -116,9 +54,13 @@ BEGIN
         IF to_regclass('public.inventory_movements') IS NOT NULL THEN
             REVOKE UPDATE, DELETE ON TABLE public.inventory_movements FROM paomar_app;
         END IF;
+        IF to_regclass('public.cash_movements') IS NOT NULL THEN
+            REVOKE UPDATE, DELETE ON TABLE public.cash_movements FROM paomar_app;
+        END IF;
     END IF;
 END
 $$;
 SQL
+fi
 
-echo "==> Migracion completada: ${applied_count} aplicadas, ${skipped_count} omitidas."
+echo "==> Migracion completada."
