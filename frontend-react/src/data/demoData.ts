@@ -59,6 +59,8 @@ export interface SunatDocument {
   changeGiven?: number;
   cashierName?: string;
   subtotal: number;
+  discountPercent?: number;
+  discountAmount?: number;
   igv: number;
   total: number;
   taxSummary: "Gravado (10)" | "Exonerado Amazonía (20)" | "Mixto (10 + 20)";
@@ -708,4 +710,157 @@ export const INITIAL_USER_AUDIT: UserAuditEvent[] = [
     reason: "Rotación periódica de contraseña propia",
   },
 ];
+
+export type CustomerTier = "STANDARD" | "FREQUENT" | "WORKSHOP_ALLY" | "CORPORATE_FLEET";
+
+export interface CustomerVehicle {
+  id: string;
+  plate: string;
+  brandModel: string;
+  year: number;
+  mileageKm: number;
+  lastOilChange?: string;
+}
+
+export interface CustomerProfile {
+  id: string;
+  docType: "DNI" | "RUC";
+  docNumber: string;
+  name: string;
+  phone: string;
+  email?: string;
+  address?: string;
+  tier: CustomerTier;
+  discountPercent: number;
+  purchasesCount: number;
+  totalSpent: number;
+  lastVisit: string;
+  notes?: string;
+  vehicles: CustomerVehicle[];
+}
+
+export const CUSTOMER_TIER_CONFIG: Record<
+  CustomerTier,
+  { label: string; defaultDiscount: number; badgeClass: string }
+> = {
+  STANDARD: {
+    label: "Estándar",
+    defaultDiscount: 0,
+    badgeClass: "pm-badge--neutral",
+  },
+  FREQUENT: {
+    label: "Cliente Frecuente",
+    defaultDiscount: 5,
+    badgeClass: "pm-badge--ok",
+  },
+  WORKSHOP_ALLY: {
+    label: "Taller Aliado",
+    defaultDiscount: 10,
+    badgeClass: "pm-badge--info",
+  },
+  CORPORATE_FLEET: {
+    label: "Flota Corporativa",
+    defaultDiscount: 12,
+    badgeClass: "pm-badge--warn",
+  },
+};
+
+export const INITIAL_CUSTOMERS: CustomerProfile[] = [
+  {
+    id: "cust-1",
+    docType: "RUC",
+    docNumber: "20601234567",
+    name: "TRANSPORTES SELVA SUR S.A.C.",
+    phone: "982 441 120",
+    email: "flota@selvasur.pe",
+    address: "Av. Fitzcarrald 840, Puerto Maldonado",
+    tier: "CORPORATE_FLEET",
+    discountPercent: 12,
+    purchasesCount: 18,
+    totalSpent: 14820.5,
+    lastVisit: "Hoy 08:45",
+    notes: "Flota de 6 camionetas Hilux. Mantenimiento cada 5,000 km.",
+    vehicles: [
+      {
+        id: "veh-1",
+        plate: "X3K-842",
+        brandModel: "Toyota Hilux 2KD 4x4",
+        year: 2021,
+        mileageKm: 118400,
+        lastOilChange: "Hace 2 semanas",
+      },
+      {
+        id: "veh-2",
+        plate: "X4M-119",
+        brandModel: "Toyota Hilux Revo 1GD",
+        year: 2023,
+        mileageKm: 64200,
+        lastOilChange: "Hace 1 mes",
+      },
+    ],
+  },
+  {
+    id: "cust-2",
+    docType: "DNI",
+    docNumber: "45821930",
+    name: "CARLOS MENDOZA QUISPE",
+    phone: "974 510 883",
+    email: "cmendoza.auto@gmail.com",
+    address: "Jr. León Velarde 312",
+    tier: "FREQUENT",
+    discountPercent: 5,
+    purchasesCount: 9,
+    totalSpent: 3290.0,
+    lastVisit: "Ayer 16:20",
+    notes: "Prefiere aceite 15W40 CI-4 a granel y filtros originales.",
+    vehicles: [
+      {
+        id: "veh-3",
+        plate: "A9B-504",
+        brandModel: "Nissan Navara YD25",
+        year: 2019,
+        mileageKm: 142500,
+        lastOilChange: "Hace 3 meses",
+      },
+    ],
+  },
+  {
+    id: "cust-3",
+    docType: "RUC",
+    docNumber: "10419822314",
+    name: "MECÁNICA AUTOMOTRIZ EL PROGRESO",
+    phone: "986 203 771",
+    address: "Av. 26 de Diciembre 1205",
+    tier: "WORKSHOP_ALLY",
+    discountPercent: 10,
+    purchasesCount: 24,
+    totalSpent: 9640.0,
+    lastVisit: "Hoy 09:10",
+    notes: "Taller mecánico aliado — compra repuestos de freno y embrague.",
+    vehicles: [],
+  },
+  {
+    id: "cust-4",
+    docType: "DNI",
+    docNumber: "71204498",
+    name: "MARÍA ELENA TORRES VÁSQUEZ",
+    phone: "951 884 210",
+    tier: "STANDARD",
+    discountPercent: 0,
+    purchasesCount: 2,
+    totalSpent: 485.0,
+    lastVisit: "Hace 12 días",
+    vehicles: [
+      {
+        id: "veh-4",
+        plate: "B7T-318",
+        brandModel: "Toyota Corolla 1.8",
+        year: 2020,
+        mileageKm: 52100,
+        lastOilChange: "Hace 2 meses",
+      },
+    ],
+  },
+];
+
 

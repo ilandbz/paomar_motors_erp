@@ -9,6 +9,7 @@ import {
 } from "./api/client";
 import { CashRegisterView } from "./components/CashRegisterView";
 import { ChangePasswordModal } from "./components/ChangePasswordModal";
+import { CustomersView } from "./components/CustomersView";
 import { DashboardOverview } from "./components/DashboardOverview";
 import {
   IconBoxes,
@@ -36,8 +37,10 @@ import { WorkshopKanban } from "./components/WorkshopKanban";
 import {
   CashMovement,
   CashSession,
+  CustomerProfile,
   INITIAL_CASH_SESSIONS,
   INITIAL_CATALOG,
+  INITIAL_CUSTOMERS,
   INITIAL_INVOICES,
   INITIAL_KARDEX,
   INITIAL_USER_AUDIT,
@@ -52,6 +55,7 @@ import {
 type ActiveTab =
   | "dashboard"
   | "pos"
+  | "customers"
   | "cash"
   | "workshop"
   | "inventory"
@@ -70,6 +74,8 @@ export function App() {
 
   // Estado compartido entre módulos (Mostrador POS, Inventario/Kardex, Taller OT, SUNAT y Usuarios)
   const [catalog, setCatalog] = useState<OmniboxItem[]>(INITIAL_CATALOG);
+  const [customers, setCustomers] = useState<CustomerProfile[]>(INITIAL_CUSTOMERS);
+  const [selectedPosCustomerId, setSelectedPosCustomerId] = useState<string | null>(null);
   const [posLines, setPosLines] = useState<PosLine[]>([]);
   const [workOrders, setWorkOrders] = useState<WorkOrderCard[]>(INITIAL_WORK_ORDERS);
   const [kardex, setKardex] = useState<KardexEntry[]>(INITIAL_KARDEX);
@@ -135,8 +141,27 @@ export function App() {
     setTab("pos");
   };
 
-  const handleSaleRecorded = (doc: SunatDocument, soldLines: PosLine[]) => {
+  const handleSaleRecorded = (
+    doc: SunatDocument,
+    soldLines: PosLine[],
+    customerId: string | null
+  ) => {
     setInvoices((prev) => [doc, ...prev]);
+
+    if (customerId) {
+      setCustomers((prev) =>
+        prev.map((c) =>
+          c.id === customerId
+            ? {
+                ...c,
+                purchasesCount: c.purchasesCount + 1,
+                totalSpent: Number((c.totalSpent + doc.total).toFixed(2)),
+                lastVisit: "Ahora",
+              }
+            : c
+        )
+      );
+    }
 
     const newKardexEntries: KardexEntry[] = [];
     setCatalog((prevCatalog) =>
@@ -428,6 +453,12 @@ export function App() {
       badge: posLines.length > 0 ? posLines.length : undefined,
     },
     {
+      id: "customers",
+      label: "Clientes y Vehículos",
+      icon: <IconUsers size={18} />,
+      badge: customers.length,
+    },
+    {
       id: "cash",
       label: "Caja & Arqueo",
       icon: <IconWallet size={18} />,
@@ -435,7 +466,7 @@ export function App() {
     },
     {
       id: "workshop",
-      label: "Taller Kanban",
+      label: "Órdenes de Taller",
       icon: <IconWrench size={18} />,
       badge: workOrders.length,
     },
@@ -450,7 +481,7 @@ export function App() {
       ? [
           {
             id: "users" as ActiveTab,
-            label: "Usuarios & RBAC",
+            label: "Usuarios y Permisos",
             icon: <IconUsers size={18} />,
             badge: managedUsers.filter((u) => u.is_active).length,
           },
@@ -461,11 +492,12 @@ export function App() {
   const pageTitles: Record<ActiveTab, string> = {
     dashboard: "Panel Operativo",
     pos: "Mostrador POS & Facturación",
+    customers: "Clientes, Vehículos y Descuentos",
     cash: "Caja, Movimientos & Arqueo",
-    workshop: "Tablero de Taller (OT)",
+    workshop: "Órdenes de Taller (OT)",
     inventory: "Inventario & Kardex Inmutable",
     invoices: "Comprobantes Electrónicos SUNAT",
-    users: "Usuarios, Roles RBAC & Seguridad",
+    users: "Usuarios, Roles y Seguridad",
   };
 
   return (
@@ -626,10 +658,27 @@ export function App() {
               cashierUsername={user.username}
               cashIsOpen={hasOpenCash}
               catalog={catalog}
+              customers={customers}
+              selectedCustomerId={selectedPosCustomerId}
+              onSelectCustomer={setSelectedPosCustomerId}
               lines={posLines}
               onChangeLines={setPosLines}
               onSaleRecorded={handleSaleRecorded}
               onGoToCash={() => navigateTo("cash")}
+            />
+          )}
+
+          {tab === "customers" && (
+            <CustomersView
+              customers={customers}
+              onAddCustomer={(c) => setCustomers((prev) => [c, ...prev])}
+              onUpdateCustomer={(updated) =>
+                setCustomers((prev) => prev.map((c) => (c.id === updated.id ? updated : c)))
+              }
+              onSelectForPos={(c) => {
+                setSelectedPosCustomerId(c.id);
+                navigateTo("pos");
+              }}
             />
           )}
 

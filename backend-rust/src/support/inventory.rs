@@ -107,6 +107,10 @@ pub enum InventoryError {
     #[status(400)]
     EmptyLines,
 
+    #[error("cannot execute POS sale while cash register session is closed")]
+    #[status(409)]
+    CashSessionClosed,
+
     #[error("invalid quantity {0}: must be greater than zero")]
     #[status(400)]
     InvalidQuantity(Decimal),

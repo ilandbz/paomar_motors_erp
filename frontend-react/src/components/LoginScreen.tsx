@@ -187,7 +187,7 @@ export function LoginScreen({
             </div>
             <div className="pm-login__feature-item">
               <IconShield size={18} />
-              <span>RBAC granular (Super Usuario, Admin, POS, Taller, Almacén)</span>
+              <span>Permisos por rol (Super Usuario, Admin, POS, Taller, Almacén)</span>
             </div>
             <div className="pm-login__feature-item">
               <IconShield size={18} />
@@ -314,7 +314,7 @@ export function LoginScreen({
 
           <div className="pm-login__demo-box">
             <p className="pm-login__demo-title">
-              Acceso rápido de vista previa por rol RBAC (sin guardar tokens en navegador)
+              Acceso rápido de vista previa por rol (sin guardar tokens en navegador)
             </p>
             <div className="pm-login__role-grid">
               {PREVIEW_ROLES.map((role) => (

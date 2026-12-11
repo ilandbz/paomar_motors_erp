@@ -1,6 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { apiFetch, OmniboxItem } from "../api/client";
-import { PaymentMethod, SunatDocument } from "../data/demoData";
+import {
+  CUSTOMER_TIER_CONFIG,
+  CustomerProfile,
+  PaymentMethod,
+  SunatDocument,
+} from "../data/demoData";
 import { IconPlus, IconPrinter, IconTrash } from "./Icons";
 import { ReceiptFormat, ReceiptPreviewModal } from "./ReceiptPreviewModal";
 
@@ -16,9 +21,12 @@ interface PosCheckoutProps {
   cashierUsername: string;
   cashIsOpen: boolean;
   catalog: OmniboxItem[];
+  customers: CustomerProfile[];
+  selectedCustomerId: string | null;
+  onSelectCustomer: (customerId: string | null) => void;
   lines: PosLine[];
   onChangeLines: (next: PosLine[]) => void;
-  onSaleRecorded: (doc: SunatDocument, soldLines: PosLine[]) => void;
+  onSaleRecorded: (doc: SunatDocument, soldLines: PosLine[], customerId: string | null) => void;
   onGoToCash: () => void;
 }
 
@@ -34,6 +42,9 @@ export function PosCheckout({
   cashierUsername,
   cashIsOpen,
   catalog,
+  customers,
+  selectedCustomerId,
+  onSelectCustomer,
   lines,
   onChangeLines,
   onSaleRecorded,
@@ -42,6 +53,20 @@ export function PosCheckout({
   const [customerDoc, setCustomerDoc] = useState("00000000");
   const [customerName, setCustomerName] = useState("CLIENTES VARIOS");
   const [documentType, setDocumentType] = useState<"03" | "01" | "NV">("03");
+
+  const selectedCustomer = customers.find((c) => c.id === selectedCustomerId) ?? null;
+  const activeDiscountPercent = selectedCustomer?.discountPercent ?? 0;
+
+  useEffect(() => {
+    if (selectedCustomer) {
+      setCustomerDoc(selectedCustomer.docNumber);
+      setCustomerName(selectedCustomer.name);
+      setDocumentType(selectedCustomer.docType === "RUC" ? "01" : "03");
+    } else {
+      setCustomerDoc("00000000");
+      setCustomerName("CLIENTES VARIOS");
+    }
+  }, [selectedCustomer]);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("CASH");
   const [cashReceived, setCashReceived] = useState("");
   const [filterText, setFilterText] = useState("");
@@ -100,11 +125,16 @@ export function PosCheckout({
     onChangeLines(lines.filter((l) => l.item.catalog_item_id !== catalogItemId));
   };
 
+  const discountFactor = 1 - activeDiscountPercent / 100;
   const totals = lines.reduce(
     (acc, line) => {
-      const base = line.qty * Number(line.item.sale_price);
+      const grossBase = line.qty * Number(line.item.sale_price);
+      const discount = grossBase * (activeDiscountPercent / 100);
+      const base = grossBase * discountFactor;
       const igv = line.taxAffectation === "10" ? base * 0.18 : 0;
       return {
+        grossBase: acc.grossBase + grossBase,
+        discount: acc.discount + discount,
         gravado: acc.gravado + (line.taxAffectation === "10" ? base : 0),
         exonerado: acc.exonerado + (line.taxAffectation === "20" ? base : 0),
         base: acc.base + base,
@@ -112,7 +142,7 @@ export function PosCheckout({
         total: acc.total + base + igv,
       };
     },
-    { gravado: 0, exonerado: 0, base: 0, igv: 0, total: 0 }
+    { grossBase: 0, discount: 0, gravado: 0, exonerado: 0, base: 0, igv: 0, total: 0 }
   );
 
   const parsedReceived = cashReceived === "" ? totals.total : Number(cashReceived);
@@ -127,6 +157,14 @@ export function PosCheckout({
   };
 
   const handleCheckout = async () => {
+    if (!cashIsOpen) {
+      setStatusMsg({
+        type: "error",
+        text: "Tu turno de caja está cerrado. Abre la caja antes de emitir comprobantes.",
+      });
+      return;
+    }
+
     if (lines.length === 0) return;
 
     if (documentType === "01" && customerDoc.trim().length !== 11) {
@@ -170,6 +208,8 @@ export function PosCheckout({
       changeGiven: paymentMethod === "CASH" ? changeGiven : undefined,
       cashierName: cashierUsername,
       subtotal: Number(totals.base.toFixed(2)),
+      discountPercent: activeDiscountPercent > 0 ? activeDiscountPercent : undefined,
+      discountAmount: totals.discount > 0 ? Number(totals.discount.toFixed(2)) : undefined,
       igv: Number(totals.igv.toFixed(2)),
       total: Number(totals.total.toFixed(2)),
       taxSummary,
@@ -205,7 +245,7 @@ export function PosCheckout({
           })),
         }),
       });
-      onSaleRecorded(newDoc, lines);
+      onSaleRecorded(newDoc, lines, selectedCustomerId);
       onChangeLines([]);
       setCashReceived("");
       setLastEmittedDoc(newDoc);
@@ -214,7 +254,7 @@ export function PosCheckout({
         text: `Comprobante ${seriesNumber} registrado en API Rust (${res.sale_id}) — Total S/ ${res.grand_total}`,
       });
     } catch {
-      onSaleRecorded(newDoc, lines);
+      onSaleRecorded(newDoc, lines, selectedCustomerId);
       onChangeLines([]);
       setCashReceived("");
       setLastEmittedDoc(newDoc);
@@ -378,6 +418,30 @@ export function PosCheckout({
           </div>
         </div>
 
+        <div className="pm-field" style={{ marginBottom: "0.65rem" }}>
+          <label className="pm-label">Cliente Registrado (Descuento Automático)</label>
+          <select
+            className="pm-select"
+            value={selectedCustomerId ?? ""}
+            onChange={(e) => onSelectCustomer(e.target.value || null)}
+          >
+            <option value="">Cliente eventual (0% descuento)</option>
+            {customers.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name} ({c.docType} {c.docNumber})
+                {c.discountPercent > 0 ? ` — ${c.discountPercent}% desc.` : ""}
+              </option>
+            ))}
+          </select>
+          {selectedCustomer && activeDiscountPercent > 0 && (
+            <div style={{ marginTop: "0.35rem" }}>
+              <span className={`pm-badge ${CUSTOMER_TIER_CONFIG[selectedCustomer.tier].badgeClass}`}>
+                {CUSTOMER_TIER_CONFIG[selectedCustomer.tier].label}: {activeDiscountPercent}% de descuento automático activo
+              </span>
+            </div>
+          )}
+        </div>
+
         <div style={{ display: "grid", gridTemplateColumns: "125px 1fr", gap: "0.55rem" }}>
           <div className="pm-field">
             <label className="pm-label">{documentType === "01" ? "RUC (11)" : "DNI / Doc"}</label>
@@ -420,7 +484,7 @@ export function PosCheckout({
                 fontSize: "0.85rem",
               }}
             >
-              Aún no agregaste productos. Selecciona ítems del catálogo o usa el Omnibox{" "}
+              Aún no agregaste productos. Selecciona ítems del catálogo o usa el Buscador rápido{" "}
               <strong>Ctrl + K</strong>.
             </div>
           ) : (
@@ -563,6 +627,19 @@ export function PosCheckout({
             fontSize: "0.85rem",
           }}
         >
+          {totals.discount > 0 && (
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                color: "var(--pm-success, #16a34a)",
+                fontWeight: 600,
+              }}
+            >
+              <span>Descuento ({activeDiscountPercent}%)</span>
+              <span className="tabular-nums">- S/ {totals.discount.toFixed(2)}</span>
+            </div>
+          )}
           <div style={{ display: "flex", justifyContent: "space-between" }}>
             <span style={{ color: "var(--pm-text-muted)" }}>Op. Gravada (10)</span>
             <span className="tabular-nums">S/ {totals.gravado.toFixed(2)}</span>
@@ -594,13 +671,16 @@ export function PosCheckout({
         <button
           type="button"
           className="pm-btn pm-btn--primary"
-          disabled={submitting || lines.length === 0}
+          disabled={submitting || lines.length === 0 || !cashIsOpen}
           onClick={handleCheckout}
           style={{ width: "100%", padding: "0.74rem" }}
+          title={!cashIsOpen ? "Abre tu turno de caja para emitir comprobantes" : undefined}
         >
-          {submitting
-            ? "Emitiendo comprobante..."
-            : `Emitir ${documentType === "01" ? "Factura" : documentType === "03" ? "Boleta" : "Nota de Venta"} · S/ ${totals.total.toFixed(2)}`}
+          {!cashIsOpen
+            ? "Caja cerrada — Abre tu turno para emitir"
+            : submitting
+              ? "Emitiendo comprobante..."
+              : `Emitir ${documentType === "01" ? "Factura" : documentType === "03" ? "Boleta" : "Nota de Venta"} · S/ ${totals.total.toFixed(2)}`}
         </button>
 
         {statusMsg && (

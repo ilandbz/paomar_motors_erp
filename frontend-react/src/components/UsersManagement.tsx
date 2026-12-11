@@ -447,7 +447,7 @@ export function UsersManagement({
   const selectedRoleDef = ROLE_CATALOG.find((r) => r.code === formRole);
 
   return (
-    <section aria-label="Gestión de Usuarios y Seguridad RBAC">
+    <section aria-label="Gestión de Usuarios y Permisos">
       <div className="pm-kpi-grid">
         <article className="pm-kpi-card">
           <div className="pm-kpi-card__top">
@@ -467,7 +467,7 @@ export function UsersManagement({
           </div>
           <div className="pm-kpi-card__value tabular-nums">{privilegedCount}</div>
           <span className="pm-badge pm-badge--brand" style={{ width: "fit-content" }}>
-            Jerarquía RBAC protegida
+            Jerarquía de roles protegida
           </span>
         </article>
 
@@ -530,7 +530,7 @@ export function UsersManagement({
       <div className="pm-card">
         <div className="pm-card__header">
           <div>
-            <h2 className="pm-card__title">Gestión de Usuarios, Roles RBAC &amp; Contraseñas</h2>
+            <h2 className="pm-card__title">Gestión de Usuarios, Roles y Contraseñas</h2>
             <p className="pm-card__subtitle">
               Sesión actual: <strong>{currentUser.username}</strong> ({currentUser.role_code}) —{" "}
               {isSuperAdmin
@@ -570,7 +570,7 @@ export function UsersManagement({
             className={`pm-btn pm-btn--sm ${subTab === "roles" ? "pm-btn--primary" : "pm-btn--ghost"}`}
             onClick={() => setSubTab("roles")}
           >
-            Matriz de Roles RBAC ({ROLE_CATALOG.length})
+            Permisos por Rol ({ROLE_CATALOG.length})
           </button>
           <button
             type="button"
@@ -624,7 +624,7 @@ export function UsersManagement({
                 <thead>
                   <tr>
                     <th>Usuario / Colaborador</th>
-                    <th>Rol RBAC</th>
+                    <th>Rol</th>
                     <th>Estado &amp; Seguridad</th>
                     <th>Sesiones</th>
                     <th>Último Acceso</th>
@@ -733,7 +733,7 @@ export function UsersManagement({
             <table className="pm-table">
               <thead>
                 <tr>
-                  <th>Rol RBAC</th>
+                  <th>Rol</th>
                   <th>Descripción Operativa</th>
                   <th>Permisos Asignados</th>
                 </tr>
@@ -833,7 +833,7 @@ export function UsersManagement({
                     : `Editar Usuario: @${editingUser?.username}`}
                 </h2>
                 <p className="pm-card__subtitle">
-                  Asigna sucursal, rol RBAC y credenciales con trazabilidad en audit_logs
+                  Asigna sucursal, rol y credenciales con registro de auditoría
                 </p>
               </div>
             </div>
@@ -889,7 +889,7 @@ export function UsersManagement({
               </div>
 
               <div className="pm-field">
-                <label className="pm-label">Rol RBAC</label>
+                <label className="pm-label">Rol</label>
                 <select
                   className="pm-select"
                   value={formRole}

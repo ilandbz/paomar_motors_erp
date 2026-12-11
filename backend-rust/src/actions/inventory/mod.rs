@@ -13,6 +13,12 @@ use crate::support::inventory::{
 };
 
 #[derive(Debug, Clone, db::FromRow)]
+struct OpenCashSessionRow {
+    #[allow(dead_code)]
+    id: Uuid,
+}
+
+#[derive(Debug, Clone, db::FromRow)]
 struct LockedStock {
     id: Uuid,
     physical_qty: Decimal,
@@ -64,6 +70,24 @@ pub async fn execute_pos_sale(mut cmd: PosSaleCommand) -> laravel::Result<SaleRe
     cmd.lines.sort_by_key(|line| line.catalog_item_id);
 
     db::transaction(async move |tx| {
+        let branch_id = cmd.branch_id;
+        let open_cash_session = db::query!(
+            tx,
+            r#"
+            SELECT id
+            FROM cash_sessions
+            WHERE branch_id = {branch_id}
+              AND status = 'OPEN'
+            LIMIT 1
+            "#
+        )
+        .select_one_as::<OpenCashSessionRow>()
+        .await?;
+
+        if open_cash_session.is_none() {
+            return Err(InventoryError::CashSessionClosed.into());
+        }
+
         let sale_id = str::uuid7();
         let edoc_id = str::uuid7();
         let igv_rate = default_igv_rate();
